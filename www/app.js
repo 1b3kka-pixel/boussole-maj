@@ -322,7 +322,7 @@ function shortT(t){ const s = String((t && (t.short || t.title)) || ''), c = s.s
 /* ---------- travail de fond : un créneau réservé, une semaine d’avance ---------- */
 const FOND_WIN = {travail: [['09:00', '12:30'], ['13:30', '17:00']], ecole: [['18:00', '20:00']], x: [['10:00', '12:30'], ['14:00', '18:00']]};
 function fondTasks(){ return all().filter(t => t.fond && t.status !== 'done'); }
-function stepsOf(t){ const st = [{n: shortT(t), m: t.pres ? 60 : t.est || 60}];
+function stepsOf(t){ const st = [{n: shortT(t), m: t.pres || /pr[ée]sent|r[ée]union|slides|pitch|diapo/i.test(t.title || '') ? 60 : t.est || 60}];
   return st.slice(0, 3).map(x => ({n: String(x.n || '').slice(0, 40) || shortT(t), m: Math.max(30, Math.min(150, Math.round((Number(x.m) || 60) / 30) * 30))})); }
 function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due || 9e15) - (b.due || 9e15)); if (!L.length) return;
   const busy = allEvs().filter(x => !x.allDay && +x.e > N).map(x => [+x.s - 15 * MIN, +x.e + 15 * MIN]); let ch = false;
