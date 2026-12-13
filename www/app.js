@@ -342,6 +342,8 @@ function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due
 function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id)) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
 function msgDay(t){ const d = new Date(t.due && t.due > Date.now() - 864e5 ? t.due : Date.now()); d.setHours(0, 0, 0, 0); return d; }
 function slotDay(ts){ return sameDay(ts) ? 'aujourd’hui' : sameDay(ts - 864e5) ? 'demain' : new Date(ts).toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric'}); }
+const schedDraft = {}, schedErr = {};
+function parseHM(v){ const m = String(v || '').trim().replace(/\s/g, '').match(/^(\d{1,2})(?:[:hH.]?(\d{2}))?$/); if (!m) return null; let h = +m[1], mi = +(m[2] || 0); if (!m[2] && String(m[1]).length > 2) return null; return h < 24 && mi < 60 ? [h, mi] : null; }
 function schedHours(t){ const d = msgDay(t), N = Date.now(); return [9, 12, 14, 18, 20].filter(h => { const x = new Date(d); x.setHours(h, 0, 0, 0); return +x > N + 5 * MIN; }); }
 function sendDay(t){ return slotDay(+msgDay(t)); }
 function slotTxt(sl){ const s = new Date(sl.s), d = sameDay(sl.s) ? 'aujourd’hui' : sameDay(sl.s - 864e5) ? 'demain' : s.toLocaleDateString('fr-FR', {weekday: 'long'}); return `${d} ${hmw(sl.s)} – ${hmw(sl.e)}`; }
@@ -420,7 +422,7 @@ function chipsHtml(o){
 function rowHtml(t, done){ const o = openId === t.id;
   return `<div data-id="${t.id}" class="pr" style="--q:transparent"><div class="row">${!done && qOf(t) === 0 ? '<i class="dot hot" title="Urgent et important"></i>' : ''}<button class="ttl" data-act="open">${esc(t.title)}${!done && t.msg && t.sendAt && t.sendAt > Date.now() ? `<small class="sl">Envoi programmé : ${slotDay(t.sendAt)} ${hmw(t.sendAt)}</small>` : ''}${!done && t.fond && t.slots ? t.slots.filter(x => x.e > Date.now()).map(x => `<small class="sl">Créneau réservé : ${slotTxt(x)}</small>`).join('') : ''}</button>
   ${done ? `<button class="ib" data-act="undo" aria-label="Remettre à faire">${IC.undo}</button>` : `<button class="ck" data-act="done" aria-label="Fait"></button>`}</div>
-  ${o ? `<div class="edit">${t.why ? `<p class="mut" style="font-size:13px;margin:0 0 4px">${esc(t.why)}</p>` : ''}${t.msg ? `<p class="mut" style="font-size:13.5px;margin:6px 0">« ${esc(t.msg)} »</p>${waBtn(t.msg, 'lnk')}${done || !schedHours(t).length ? '' : `<div class="sched"><span>Programmer l’envoi ${sendDay(t)} à</span>${schedHours(t).map(h => `<button class="chip${t.sendAt && new Date(t.sendAt).getHours() === h && new Date(t.sendAt).getMinutes() === 0 ? ' on' : ''}" data-act="sched" data-h="${h}">${h} h</button>`).join('')}</div>${t.sendAt ? '<button class="lnk" data-act="unsched">Annuler l’envoi programmé</button>' : ''}`}` : ''}${done ? '' : '<button class="lnk" data-act="start">Commencer</button>'}<button class="del" data-act="del">Supprimer</button></div>` : ''}</div>`; }
+  ${o ? `<div class="edit">${t.why ? `<p class="mut" style="font-size:13px;margin:0 0 4px">${esc(t.why)}</p>` : ''}${t.msg ? `<p class="mut" style="font-size:13.5px;margin:6px 0">« ${esc(t.msg)} »</p>${waBtn(t.msg, 'lnk')}${done ? '' : `<div class="sched"><span>Programmer l’envoi ${sendDay(t)} à</span><input class="hh" data-schedin="${t.id}" inputmode="numeric" placeholder="ex. 16:52" value="${esc(schedDraft[t.id] != null ? schedDraft[t.id] : t.sendAt ? hm(t.sendAt) : '')}" maxlength="6"><button class="chip on" data-act="sched">OK</button></div>${schedErr[t.id] ? `<p class="warn" style="font-size:13px;margin:0 0 6px">${esc(schedErr[t.id])}</p>` : ''}${t.sendAt ? '<button class="lnk" data-act="unsched">Annuler l’envoi programmé</button>' : ''}`}` : ''}${done ? '' : '<button class="lnk" data-act="start">Commencer</button>'}<button class="del" data-act="del">Supprimer</button></div>` : ''}</div>`; }
 function renderList(){
   const list = todo();
   let h = `<section class="card all"><h2><span class="tag"></span>Tes tâches</h2>${list.length ? list.map(t => rowHtml(t)).join('') : `<div class="empty">Aucune tâche pour l’instant.</div>`}${aiMsg ? `<div class="mut" style="font-size:12.5px">${esc(aiMsg)}</div>` : ''}</section>`;
@@ -462,7 +464,7 @@ function settingsHtml(){
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
   <div style="margin-top:14px">${setupFields(true)}</div></details>`; }
-function render(){ try { planFond(); } catch (e) {}
+function render(){ const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
@@ -494,7 +496,10 @@ document.addEventListener('click', e => {
   if (act === 'impundo') { const i = settings.imp; if (i) for (const id of i.hide || []) delete stepJump[id]; settings = {...settings, imp: null}; saveSettings(); return; }
   if (act === 'care') { const i = settings.imp; if (!i) return; const n = +b.dataset.n, c = i.care || []; settings = {...settings, imp: {...i, care: c.includes(n) ? c.filter(x => x !== n) : [...c, n]}}; saveSettings(); return; }
   if (act === 'wa' && b.closest('.imps') && settings.imp) { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); settings = {...settings, imp: {...settings.imp, sent: true}}; setTimeout(saveSettings, 600); return; }
-  if (act === 'sched') { const tt = tasks[b.closest('[data-id]').dataset.id]; if (tt) { const d = msgDay(tt); d.setHours(Number(b.dataset.h), 0, 0, 0); put({...tt, sendAt: +d}); syncNotifs(); } return; }
+  if (act === 'sched') { const row = b.closest('[data-id]'), tt = tasks[row.dataset.id], inp = row.querySelector('[data-schedin]'); if (!tt || !inp) return; const hmv = parseHM(inp.value);
+    if (!hmv) { schedErr[tt.id] = 'Écris une heure, par exemple 8:47 ou 16h52.'; render(); return; }
+    const d = msgDay(tt); d.setHours(hmv[0], hmv[1], 0, 0); if (+d <= Date.now()) { schedErr[tt.id] = 'Cette heure est déjà passée.'; render(); return; }
+    delete schedErr[tt.id]; delete schedDraft[tt.id]; inp.blur(); put({...tt, sendAt: +d}); syncNotifs(); return; }
   if (act === 'unsched') { const t = tasks[b.closest('[data-id]').dataset.id]; if (t) { const n = {...t}; delete n.sendAt; put(n); syncNotifs(); } return; }
   if (act === 'wa') { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); return; }
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
@@ -595,6 +600,8 @@ function docsHtml(){ const d = settings.docs || [];
   return `<section class="card docs"><label class="addoc"><span>${docBusy ? 'Lecture en cours…' : 'Ajouter un document'}</span><input type="file" id="docf" accept=".ics,.pdf,image/*,text/calendar,application/pdf" ${docBusy ? 'disabled' : ''}></label>
   ${docMsg ? `<p class="mut" style="font-size:13px;margin:6px 0 0">${esc(docMsg)}</p>` : ''}
   ${d.length ? `<div class="dl">${d.map(x => `<div class="drow"><span>${esc(x.name)}</span><button class="lnk" data-act="docrm" data-d="${esc(x.id)}">Retirer</button></div>`).join('')}</div>` : ''}</section>`; }
+document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.schedin; if (k) schedDraft[k] = e.target.value; });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.schedin) { const b = e.target.closest('[data-id]').querySelector('[data-act=sched]'); if (b) b.click(); } });
 document.addEventListener('change', e => { const sc = e.target.dataset && e.target.dataset.sched; if (!sc || !tasks[sc]) return; const v = e.target.value; e.target.blur(); if (!v) return; const t = tasks[sc], d = msgDay(t), [h, m] = v.split(':').map(Number); d.setHours(h, m, 0, 0); let at = +d; if (at <= Date.now()) at += 864e5; put({...t, sendAt: at}); syncNotifs(); });
 document.addEventListener('change', e => { if (e.target.id !== 'docf') return; const f = e.target.files && e.target.files[0]; e.target.blur(); e.target.value = ''; addDoc(f); });
 
