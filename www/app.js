@@ -340,7 +340,11 @@ function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due
     if (JSON.stringify(out) !== JSON.stringify(old)) { const nt = {...t, slots: out}; delete nt.slot; tasks[t.id] = nt; ch = true; } }
   if (ch) { saveTasks(); syncNotifs(); } }
 function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id)) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
-function evOfTask(t){ if (!t.src || !t.src.startsWith('life:')) return null; const k = t.src.slice(5); return (evs || []).filter(x => x.id && k.startsWith(String(x.id))).sort((a, b) => String(b.id).length - String(a.id).length)[0] || null; }
+function evOfTask(t){ const N = Date.now(), L = (evs || []).filter(x => +x.e > N);
+  if (t.src && t.src.startsWith('life:')) { const k = t.src.slice(5), e = L.filter(x => x.id && k.startsWith(String(x.id))).sort((a, b) => String(b.id).length - String(a.id).length)[0]; if (e) return e; }
+  const names = String(t.title || '').match(/\b[A-ZÀ-Ý][a-zà-ÿ-]{2,}\b/g) || [], skip = ['Envoyer', 'Trouver', 'Préparer', 'Appeler', 'Message'];
+  for (const n of names.filter(n => !skip.includes(n))) { const e = L.find(x => new RegExp('\\b' + n + '\\b', 'i').test(x.title || '')); if (e) return e; }
+  return null; }
 function msgDay(t){ const ev = !t.due ? evOfTask(t) : null, due = t.due || (ev ? +ev.s : null); const d = new Date(due && due > Date.now() - 864e5 ? due : Date.now()); d.setHours(0, 0, 0, 0); return d; }
 function slotDay(ts){ return sameDay(ts) ? 'aujourd’hui' : sameDay(ts - 864e5) ? 'demain' : new Date(ts).toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric'}); }
 const schedDraft = {}, schedErr = {};
