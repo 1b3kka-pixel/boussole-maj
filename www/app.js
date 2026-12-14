@@ -352,6 +352,7 @@ function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due
   if (ch) { saveTasks(); syncNotifs(); } }
 function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id)) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
 function evOfTask(t){ const N = Date.now(), L = (evs || []).filter(x => +x.e > N);
+  if (t.src && t.src.startsWith('bday:')) { const e = L.find(x => x.id === t.src.slice(5)); if (e) return e; }
   if (t.src && t.src.startsWith('life:')) { const k = t.src.slice(5), e = L.filter(x => x.id && k.startsWith(String(x.id))).sort((a, b) => String(b.id).length - String(a.id).length)[0]; if (e) return e; }
   const names = String(t.title || '').match(/\b[A-ZÀ-Ý][a-zà-ÿ-]{2,}\b/g) || [], skip = ['Envoyer', 'Trouver', 'Préparer', 'Appeler', 'Message'];
   for (const n of names.filter(n => !skip.includes(n))) { const e = L.find(x => new RegExp('\\b' + n + '\\b', 'i').test(x.title || '')); if (e) return e; }
@@ -695,13 +696,23 @@ Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","ctx":"pro","est":15,"imp
     saveTasks(); settings = {...settings, rankDay: today()}; LS.set('bs_settings', settings); backup(); aiMsg = ''; }
   catch (err) { aiMsg = errTxt(BS.claudeErr(err)); }
   aiBusy = false; render(); }
+/* anniversaires : toujours une tâche message, sans attendre Claude */
+function bdayTasks(){ if (!evs) return; const N = Date.now(), have = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]); let add = 0;
+  for (const x of evs.filter(x => +x.e > N && +x.s < N + 3 * 864e5 && /anniv|birthday|anniversaire/i.test(x.title || ''))) {
+    const k = 'bday:' + x.id; if (have.has(k) || all().some(t => t.msg && t.src && t.src.startsWith('life:') && t.src.slice(5).startsWith(String(x.id)))) continue;
+    const name = String(x.title).replace(/^\s*(joyeux\s+|bon\s+)?(anniv(ersaire)?|happy\s+birthday)\s*!?\s*(de\s+|d['’]\s*|du\s+|à\s+)?/i, '').replace(/[!.\s]+$/, '').trim();
+    if (!name || name.length > 40) continue; const nm = name.replace(/(^|\s)\S/g, c => c.toUpperCase());
+    const id = newId(); tasks[id] = {id, title: `Envoyer un message à ${nm} pour son anniversaire`, short: `Message à ${nm}`, ctx: 'perso', est: 5, imp: true, urg: sameDay(+x.s), tete: false, status: 'todo', created: N, acc: 0, src: k, ai: 'bday', due: +x.s,
+      msg: `Joyeux anniversaire ${nm} ! Je te souhaite une magnifique journée, pleine de belles surprises. Je pense fort à toi.`}; have.add(k); add++; }
+  if (add) { settings = {...settings, auto: [...have].filter(k => k.startsWith('bday:') || (settings.auto || []).includes(k)).slice(-300)}; LS.set('bs_settings', settings); saveTasks(); render(); } }
 let lifeBusy = false;
 async function lifeTasks(){
+  try { bdayTasks(); } catch (e) {}
   if (!AI() || aiBusy || lifeBusy || !evs) return;
   const n = new Date(), evl = evs.filter(x => +x.e > +n && +x.s < +n + 8 * 864e5).slice(0, 40), key = 'f2|' + today() + '|' + evl.map(x => x.id).join(',');
   if (settings.lifeKey === key) return;
   const days = [...Array(7)].map((_, i) => { const d = new Date(+n + i * 864e5); return `${d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})} : ${({ecole: 'école', travail: 'travail', x: 'week-end'})[weekMode(d)]}`; }).join('\n');
-  const open = all().filter(t => t.status !== 'done').map(t => { const e = t.src && t.src.startsWith('life:') ? evl.find(x => x.id && t.src.slice(5).startsWith(String(x.id))) : null; return e ? {titre: t.title, pour_le_rendez_vous: e.id} : {titre: t.title}; });
+  const open = all().filter(t => t.status !== 'done').map(t => { const e = t.src && t.src.startsWith('bday:') ? evl.find(x => x.id === t.src.slice(5)) : t.src && t.src.startsWith('life:') ? evl.find(x => x.id && t.src.slice(5).startsWith(String(x.id))) : null; return e ? {titre: t.title, pour_le_rendez_vous: e.id} : {titre: t.title}; });
   const prompt = `Tu aides une personne (${PRF.qui}) qui a du mal à anticiper. Nous sommes le ${n.toLocaleString('fr-FR')}.
 Rythme des 7 prochains jours :
 ${days}
@@ -716,8 +727,9 @@ Réponds UNIQUEMENT par un tableau JSON : [{"key":"...","title":"...","msg":null
   lifeBusy = true;
   try { const arr = await BS.askJson(settings.key, prompt);
     const done = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]); let add = 0;
-    for (const x of arr.slice(0, 6)) { const k = 'life:' + String(x && x.key || '').slice(0, 80), ti = String(x && x.title || '').trim().slice(0, 120); if (!ti || done.has(k)) continue;
-      const fd = !!x.fond, evx = evl.find(e => e.id === x.ev) || null, mn = [60, 90, 120].includes(Number(x.minutes)) ? Number(x.minutes) : 90;
+    for (const x of arr.slice(0, 6)) { const evx = evl.find(e => e.id === (x && x.ev)) || null, k = 'life:' + (evx ? evx.id + '|' : '') + String(x && x.key || '').slice(0, 80), ti = String(x && x.title || '').trim().slice(0, 120); if (!ti || done.has(k)) continue;
+      if (evx && /message|écri|souhait|whatsapp/i.test(ti) && all().some(t => t.src === 'bday:' + evx.id)) continue;
+      const fd = !!x.fond, mn = [60, 90, 120].includes(Number(x.minutes)) ? Number(x.minutes) : 90;
       const id = newId(); tasks[id] = {id, title: ti, ctx: fd ? 'pro' : 'perso', est: fd ? mn : 5, imp: fd, urg: false, status: 'todo', created: Date.now(), acc: 0, src: k, ai: null, msg: x.msg ? String(x.msg).slice(0, 300) : null, ...(evx && !fd ? {due: +evx.s} : {}), ...(fd ? {fond: true, pres: true, due: evx ? +evx.s : Date.now() + 7 * 864e5} : {})}; done.add(k); add++; }
     saveTasks(); settings = {...settings, lifeKey: key, auto: [...done].slice(-300)}; LS.set('bs_settings', settings); backup(); render(); if (add) setTimeout(() => classify(false), 400); }
   catch (e) { const c = BS.claudeErr(e); if (c !== 'offline') { aiMsg = errTxt(c); render(); } }
