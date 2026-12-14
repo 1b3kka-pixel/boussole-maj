@@ -321,6 +321,15 @@ function urgI(i, n){ return n <= 1 ? 3 : Math.round(i / (n - 1) * 3); }
 const hmw = d => { d = new Date(d); return d.getHours() + ' h' + (d.getMinutes() ? ' ' + String(d.getMinutes()).padStart(2, '0') : ''); };
 function shortT(t){ const s = String((t && (t.short || t.title)) || ''), c = s.split(/\s[:–—-]\s|:\s|,\s/)[0].trim(), w = c.split(/\s+/); return w.length > 5 ? w.slice(0, 4).join(' ') + '…' : c; }
 /* ---------- travail de fond : un créneau réservé, une semaine d’avance ---------- */
+/* ---------- courbe d'énergie : apprise en silence, sans rien demander ---------- */
+const NRG_PRIOR = [.3,.3,.3,.3,.3,.4,.7,.95,1,1,.95,.85,.6,.5,.35,.3,.3,.35,.45,.5,.45,.4,.35,.3]; // tôt = fort, après-midi = brumeux (ce qu'elle a dit)
+function nrgLog(at, v){ try { const L = LS.get('bs_nrg') || []; L.push({at: Math.round(at), v: Math.round(v * 100) / 100}); LS.set('bs_nrg', L.slice(-400)); nrgC = null; } catch (e) {} }
+let nrgC = null;
+function nrgCurve(){ if (nrgC) return nrgC; const sum = Array(24).fill(0), n = Array(24).fill(0);
+  for (const x of (LS.get('bs_nrg') || [])) { const h = new Date(x.at).getHours(); for (const [dh, w] of [[0, 1], [-1, .4], [1, .4]]) { const k = (h + dh + 24) % 24; sum[k] += x.v * w; n[k] += w; } }
+  nrgC = NRG_PRIOR.map((p, h) => (p * 3 + sum[h]) / (3 + n[h])); return nrgC; }
+const nrgAt = ts => { const d = new Date(ts), c = nrgCurve(), h = d.getHours(), f = d.getMinutes() / 60; return c[h] * (1 - f) + c[(h + 1) % 24] * f; };
+const nrgSpan = (a, b) => { let s = 0, k = 0; for (let t = a; t < b; t += 15 * MIN) { s += nrgAt(t); k++; } return k ? s / k : nrgAt(a); };
 const FOND_WIN = {travail: [['09:00', '12:30'], ['13:30', '17:00']], ecole: [['18:00', '20:00']], x: [['10:00', '12:30'], ['14:00', '18:00']]};
 function fondTasks(){ return all().filter(t => t.fond && t.status !== 'done'); }
 function stepsOf(t){ const st = [{n: shortT(t), m: t.pres || /pr[ée]sent|r[ée]union|slides|pitch|diapo/i.test(t.title || '') ? 60 : t.est || 60}];
@@ -330,7 +339,8 @@ function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due
   const free = (a, b) => !busy.some(([s, e]) => a < e && b > s);
   const find = (from, dur, lim) => { from = Math.max(from, Math.ceil((N + 20 * MIN) / (30 * MIN)) * 30 * MIN);
     for (const pass of [['travail'], ['ecole', 'x']]) for (let i = 0; i < 10; i++) { const d = new Date(from + i * 864e5); d.setHours(12); const md = weekMode(d); if (!pass.includes(md)) continue;
-      for (const [a, b] of FOND_WIN[md]) { const e0 = Math.min(dayAt(d, b), lim); for (let s = Math.max(dayAt(d, a), from); s + dur <= e0; s += 30 * MIN) if (free(s, s + dur)) return {s, e: s + dur}; } }
+      let best = null, bv = -1; for (const [a, b] of FOND_WIN[md]) { const e0 = Math.min(dayAt(d, b), lim); for (let s = Math.max(dayAt(d, a), from); s + dur <= e0; s += 30 * MIN) if (free(s, s + dur)) { const v = nrgSpan(s, s + dur) - (s - dayAt(d, a)) / 864e5 * .05; if (v > bv + .02) { bv = v; best = {s, e: s + dur}; } } }
+      if (best) return best; }
     return null; };
   for (const t of L) { const st = stepsOf(t), lim = Math.min(t.due || N + 7 * 864e5, N + 9 * 864e5) - 30 * MIN, old = Array.isArray(t.slots) ? t.slots : [], out = []; let prev = N;
     st.forEach((x, i) => { const o = old[i], dur = x.m * MIN;
@@ -371,7 +381,7 @@ function moment(){
       btn: T.plan ? {label: 'Fait', act: 'pdone', t: T.tid} : {label: 'J’ai fini', act: 'finish'}, more: T.plan ? [] : [[run ? 'Pause' : 'Reprendre', run ? 'pause' : 'resume'], ['Plus tard', 'later']], id: T.key}; }
   if (douxOn()) { const hot = todo().filter(t => t.status === 'todo' && qOf(t) === 0 && !skip.includes(t.id))[0] || null;
     return {kind: 'libre', bg: '#cfc8f3', fg: '#4a3a9a', big: 'Repose-toi.', sub: hot ? 'Une seule chose compte vraiment, quand tu peux.' : 'Rien d’urgent. Boussole s’occupe du reste.', pick: hot}; }
-  const cand = planOn() ? [] : todo().filter(t => t.status === 'todo' && !skip.includes(t.id)), pick = cand[0] || null;
+  const eN = nrgAt(N), fit = t => t.tete == null ? .5 : (t.tete ? eN : 1 - eN), cand = planOn() ? [] : todo().filter(t => t.status === 'todo' && !skip.includes(t.id)).sort((a, b) => qOf(a) - qOf(b) || fit(b) - fit(a)), pick = cand[0] || null;
   const F = fondNow();
   if (F && !(T && T.dur * MIN - elapsed(T) <= MARGE * MIN)) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: F.sl.n + '.', sub: 'Ton créneau réservé, au calme.', from: F.sl.s, to: F.sl.e, goal: 'fin du créneau', pick: F.t};
   if (T) { const left = T.dur * MIN - elapsed(T), to = Math.round((N + left) / MIN) * MIN, prep = left <= MARGE * MIN;
@@ -567,12 +577,12 @@ document.addEventListener('click', e => {
   if (act === 'pause' && a) { put({...a, acc: elapsed(a), runAt: null}); return; }
   if (act === 'resume' && a) { put({...a, runAt: Date.now()}); return; }
   if (act === 'plus5' && a) { put({...a, dur: (a.dur || a.est || 15) + 5}); return; }
-  if (act === 'finish' && a) { const el = elapsed(a); put({...a, status: 'done', acc: el, runAt: null, real: Math.max(1, Math.round(el / 60000)), doneAt: Date.now()}); return; }
+  if (act === 'finish' && a) { const el = elapsed(a); nrgLog(Date.now() - el, Math.min(1, (a.est || 15) * 60000 / Math.max(60000, el))); put({...a, status: 'done', acc: el, runAt: null, real: Math.max(1, Math.round(el / 60000)), doneAt: Date.now()}); return; }
   if (act === 'later' && a) { put({...a, status: 'todo', acc: elapsed(a), runAt: null, dur: null}); return; }
   if (!t) return;
   if (act === 'start') { pauseOthers(t.id); window.scrollTo({top: 0, behavior: 'smooth'}); put({...t, status: 'doing', dur: t.est || 15, runAt: Date.now(), acc: t.acc || 0}); return; }
-  if (act === 'skip') { skip.push(t.id); render(); return; }
-  if (act === 'done') { put({...t, status: 'done', runAt: null, real: t.acc ? Math.max(1, Math.round(t.acc / 60000)) : null, doneAt: Date.now()}); return; }
+  if (act === 'skip') { nrgLog(Date.now(), .2); skip.push(t.id); render(); return; }
+  if (act === 'done') { nrgLog(Date.now() - (t.acc || 0), t.acc && t.est ? Math.min(1, t.est * 60000 / Math.max(60000, t.acc)) : .8); put({...t, status: 'done', runAt: null, real: t.acc ? Math.max(1, Math.round(t.acc / 60000)) : null, doneAt: Date.now()}); return; }
   if (act === 'undo') { put({...t, status: 'todo', doneAt: null, real: null}); return; }
   if (act === 'open') { openId = openId === t.id ? null : t.id; render(); return; }
   if (act === 'del') { openId = null; del(t.id); }
@@ -671,16 +681,17 @@ Pour chaque tâche ci-dessous, décide à sa place :
 - urg : true si elle doit être faite aujourd'hui ou demain, ou bloque quelqu'un, sinon false
 - court : le titre en 1 à 3 mots, simple, pour un grand écran (ex. « Sprint review », « Message à Anne »)
 - fond : true si c'est un travail de fond qui demande un créneau dédié et concentré (préparer une présentation, un sujet de réunion, un rendu, réviser un examen), sinon false. Dans ce cas est vaut au moins 60, et si l'échéance est dans les 7 prochains jours, imp = true.
+- tete : true si la tâche demande de la concentration (réfléchir, écrire, analyser, préparer, apprendre), false si elle est surtout mécanique ou courte (appel simple, message, rangement, démarche administrative simple).
 - pres : true si c'est préparer une réunion ou une présentation (un seul créneau d'1 h suffit), sinon false.
 - why : une phrase courte et bienveillante en français (max 90 caractères) qui dit pourquoi la faire maintenant ou plus tard
 Tâches (JSON) :
 ${JSON.stringify(list.map(t => t.due ? {id: t.id, titre: t.title, echeance: new Date(t.due).toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})} : {id: t.id, titre: t.title}))}
 
-Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","ctx":"pro","est":15,"imp":true,"urg":false,"fond":false,"pres":false,"court":"...","why":"..."}]`;
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","ctx":"pro","est":15,"imp":true,"urg":false,"fond":false,"pres":false,"tete":true,"court":"...","why":"..."}]`;
   try { const arr = await BS.askJson(settings.key, prompt);
     for (const r of arr) { const t = r && tasks[r.id]; if (!t || (t.ai === 'manual' && !full)) continue;
       const fd = !!r.fond || !!t.fond, est = Math.max(fd ? 60 : 0, EST.includes(Number(r.est)) ? Number(r.est) : (t.est || 15)), soon = fd && (!t.due || t.due < Date.now() + 8 * 864e5);
-      tasks[t.id] = {...t, fond: fd, ...(fd && r.pres ? {pres: true} : {}), ctx: r.ctx === 'perso' ? 'perso' : 'pro', est, dur: t.status === 'doing' ? t.dur : est, imp: !!r.imp || soon, urg: !!r.urg, why: String(r.why || '').slice(0, 140), short: String(r.court || '').slice(0, 40) || t.short, ai: 'claude'}; }
+      tasks[t.id] = {...t, tete: typeof r.tete === 'boolean' ? r.tete : t.tete, fond: fd, ...(fd && r.pres ? {pres: true} : {}), ctx: r.ctx === 'perso' ? 'perso' : 'pro', est, dur: t.status === 'doing' ? t.dur : est, imp: !!r.imp || soon, urg: !!r.urg, why: String(r.why || '').slice(0, 140), short: String(r.court || '').slice(0, 40) || t.short, ai: 'claude'}; }
     saveTasks(); settings = {...settings, rankDay: today()}; LS.set('bs_settings', settings); backup(); aiMsg = ''; }
   catch (err) { aiMsg = errTxt(BS.claudeErr(err)); }
   aiBusy = false; render(); }
