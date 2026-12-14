@@ -246,3 +246,13 @@ input::placeholder{color:rgba(238,240,250,.4)}
 .dayf{background:rgba(2,4,10,.84);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .dayf,.dayf .dbox{animation:none}
 .dayf .dbox{transform-origin:center center;will-change:transform}
+.dayf .dl.car{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -22px;padding:6px 22px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.dayf .dl.car::-webkit-scrollbar{display:none}
+.dayf .dl.car .di{flex:0 0 74%;scroll-snap-align:center;flex-direction:column;align-items:flex-start;gap:6px;padding:16px 16px 18px;min-height:110px;opacity:.32;transform:scale(.9);filter:blur(1.5px);transition:opacity .3s,transform .3s,filter .3s,background .3s}
+.dayf .dl.car .di time{font-size:14px;min-width:0}
+.dayf .dl.car .di span{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.dayf .dl.car .di.on{opacity:1;transform:none;filter:none;background:rgba(255,255,255,.24)}
+.dayf .dl.car .di:only-child{flex-basis:100%}
+.dayf .dots{display:flex;gap:6px;justify-content:center;margin-top:4px}
+.dayf .dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.35);transition:all .3s}
+.dayf .dots i.on{background:#fff;width:18px;border-radius:3px}

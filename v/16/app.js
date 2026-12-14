@@ -395,7 +395,16 @@ function nextDayTxt(){ const n = new Date(), md = weekMode(n);
     return `${i === 1 ? 'Demain' : d.toLocaleDateString('fr-FR', {weekday: 'long'}).replace(/^./, c => c.toUpperCase())} : ${DAYLBL[m].toLowerCase()}.`; }
   return ''; }
 /* ---------- un jour en focus : le fond s'assombrit, les priorités du jour ---------- */
-let dayFocus = null;
+let dayFocus = null, dayFrom = null, dayAnim = false;
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && ov.querySelector('.dbox'); if (!box) { if (!open) { dayFocus = null; render(); } return; } if (dayAnim && open) return; if (!open && dayAnim) { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); }
+  const r = box.getBoundingClientRect(), f = dayFrom || {left: r.left + r.width / 2 - 20, top: r.top + r.height / 2 - 20, width: 40, height: 40};
+  const from = `translate(${f.left + f.width / 2 - (r.left + r.width / 2)}px, ${f.top + f.height / 2 - (r.top + r.height / 2)}px) scale(${f.width / r.width}, ${f.height / r.height})`;
+  const kids = box.children, D = open ? 420 : 300; dayAnim = true; clearTimeout(dayZoom.w); dayZoom.w = setTimeout(() => { dayAnim = false; }, D + 400);
+  const a = box.animate(open ? [{transform: from, borderRadius: '14px', opacity: .6}, {transform: 'none', borderRadius: '26px', opacity: 1}] : [{transform: 'none', opacity: 1}, {transform: from, opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
+  ov.animate(open ? [{backgroundColor: 'rgba(2,4,10,0)', backdropFilter: 'blur(0px)'}, {backgroundColor: 'rgba(2,4,10,.84)', backdropFilter: 'blur(10px)'}] : [{opacity: 1}, {opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
+  for (const k of kids) k.animate(open ? [{opacity: 0}, {opacity: 0, offset: .45}, {opacity: 1}] : [{opacity: 1}, {opacity: 0, offset: .4}, {opacity: 0}], {duration: D, easing: 'ease-out', fill: 'both'});
+  a.onfinish = () => { dayAnim = false; if (!open) { dayFocus = null; render(); } else { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); for (const k of kids) k.getAnimations().forEach(x => x.cancel()); } }; }
 function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +a, Z = A + 864e5, inD = x => x >= A && x < Z, out = [];
   for (const x of allEvs ? allEvs().filter(x => +x.s < Z && +x.e > A) : []) out.push({at: x.allDay ? A : +x.s, t: x.allDay ? 'Toute la journée' : hmw(x.s), n: x.title, k: x.rid ? 'rout' : 'rdv'});
   for (const t of all().filter(t => t.status !== 'done')) {
@@ -410,8 +419,12 @@ function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch
 function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
   const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
   return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
-  ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
+  ${L.length ? `<div class="dl car">${L.map((x, i) => `<div class="di ${x.k}${i ? '' : ' on'}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>${L.length > 1 ? `<div class="dots">${L.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
   <button class="more" data-act="dayclose">Fermer</button></section></div>`; }
+function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.width / 2; let best = 0, bd = 1e9; const items = [...c.children];
+  items.forEach((el, i) => { const b = el.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
+  items.forEach((el, i) => el.classList.toggle('on', i === best)); const dots = c.parentNode.querySelectorAll('.dots i'); dots.forEach((d, i) => d.classList.toggle('on', i === best)); }
+document.addEventListener('scroll', e => { const c = e.target; if (c && c.classList && c.classList.contains('car')) carFocus(c); }, true);
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
@@ -525,8 +538,8 @@ document.addEventListener('click', e => {
     if (!hmv) { schedErr[tt.id] = 'Écris une heure, par exemple 8:47 ou 16h52.'; render(); return; }
     const d = msgDay(tt); d.setHours(hmv[0], hmv[1], 0, 0); if (+d <= Date.now()) { schedErr[tt.id] = 'Cette heure est déjà passée.'; render(); return; }
     delete schedErr[tt.id]; delete schedDraft[tt.id]; inp.blur(); put({...tt, sendAt: +d}); syncNotifs(); return; }
-  if (act === 'dayfocus') { dayFocus = Number(b.dataset.d); render(); return; }
-  if (act === 'dayclose') { if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; dayFocus = null; render(); return; }
+  if (act === 'dayfocus') { dayFrom = b.getBoundingClientRect(); dayFocus = Number(b.dataset.d); render(); dayZoom(true); return; }
+  if (act === 'dayclose') { const it = e.target.closest('.car .di'); if (it && !it.classList.contains('on')) { it.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'}); return; } dayZoom(false); return; }
   if (act === 'unsched') { const t = tasks[b.closest('[data-id]').dataset.id]; if (t) { const n = {...t}; delete n.sendAt; put(n); syncNotifs(); } return; }
   if (act === 'wa') { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); return; }
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
