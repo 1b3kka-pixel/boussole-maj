@@ -397,10 +397,10 @@ function nextDayTxt(){ const n = new Date(), md = weekMode(n);
 /* ---------- un jour en focus : le fond s'assombrit, les priorités du jour ---------- */
 let dayFocus = null, dayFrom = null, dayAnim = false;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && ov.querySelector('.dbox'); if (!box || dayAnim) { if (!open) { dayFocus = null; render(); } return; }
+function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && ov.querySelector('.dbox'); if (!box) { if (!open) { dayFocus = null; render(); } return; } if (dayAnim && open) return; if (!open && dayAnim) { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); }
   const r = box.getBoundingClientRect(), f = dayFrom || {left: r.left + r.width / 2 - 20, top: r.top + r.height / 2 - 20, width: 40, height: 40};
   const from = `translate(${f.left + f.width / 2 - (r.left + r.width / 2)}px, ${f.top + f.height / 2 - (r.top + r.height / 2)}px) scale(${f.width / r.width}, ${f.height / r.height})`;
-  const kids = box.children, D = open ? 420 : 300; dayAnim = true;
+  const kids = box.children, D = open ? 420 : 300; dayAnim = true; clearTimeout(dayZoom.w); dayZoom.w = setTimeout(() => { dayAnim = false; }, D + 400);
   const a = box.animate(open ? [{transform: from, borderRadius: '14px', opacity: .6}, {transform: 'none', borderRadius: '26px', opacity: 1}] : [{transform: 'none', opacity: 1}, {transform: from, opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
   ov.animate(open ? [{backgroundColor: 'rgba(2,4,10,0)', backdropFilter: 'blur(0px)'}, {backgroundColor: 'rgba(2,4,10,.84)', backdropFilter: 'blur(10px)'}] : [{opacity: 1}, {opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
   for (const k of kids) k.animate(open ? [{opacity: 0}, {opacity: 0, offset: .45}, {opacity: 1}] : [{opacity: 1}, {opacity: 0, offset: .4}, {opacity: 0}], {duration: D, easing: 'ease-out', fill: 'both'});
@@ -421,6 +421,17 @@ function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(day
   return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
   ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
   <button class="more" data-act="dayclose">Fermer</button></section></div>`; }
+function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.width / 2; let best = 0, bd = 1e9; const items = [...c.children];
+  items.forEach((el, i) => { const b = el.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
+  items.forEach((el, i) => el.classList.toggle('on', i === best)); const dots = c.parentNode.querySelectorAll('.dots i'); dots.forEach((d, i) => d.classList.toggle('on', i === best)); }
+/* ---------- focus de page : le bloc regardé est net, le reste s'estompe ---------- */
+let pfT = 0;
+function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean); if (!els.length) return;
+  const H = innerHeight, line = scrollY < 40 ? 0 : H * .38; let best = els[0], bd = 1e9;
+  for (const el of els) { const r = el.getBoundingClientRect(); if (r.height < 4) continue; const d = line < r.top ? r.top - line : line > r.bottom ? line - r.bottom : 0; if (d < bd) { bd = d; best = el; } }
+  document.body.classList.add('pfocus'); for (const el of els) el.classList.toggle('infocus', el === best); }
+addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
+addEventListener('resize', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); });
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
@@ -503,7 +514,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   pending = false;
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
-  tick(); syncNotifs(); }
+  tick(); syncNotifs(); pageFocus(); }
 
 /* ---------- Nuit douce : couleurs du fond selon l'heure ---------- */
 const SKY = [[0,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550'],[5.5,'#121429','#1c1f38','#a9b8ff','#262b52','#33284f'],[7,'#231b33','#2e2440','#ffb38a','#5a3461','#8f5466'],[9.5,'#132538','#1c3048','#ffd166','#235079','#2f6c8a'],[13,'#13304b','#1b3c5a','#8ee6ff','#1f6293','#2b80a6'],[16,'#1a2c44','#233853','#ffc98a','#2e5480','#5a5d8e'],[18,'#2a1f3d','#352a4b','#ffb070','#6b3a6b','#b0565c'],[20,'#14172a','#1e2238','#7ee0b5','#2b3157','#3b2c5a'],[24,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550']];
@@ -535,7 +546,7 @@ document.addEventListener('click', e => {
     const d = msgDay(tt); d.setHours(hmv[0], hmv[1], 0, 0); if (+d <= Date.now()) { schedErr[tt.id] = 'Cette heure est déjà passée.'; render(); return; }
     delete schedErr[tt.id]; delete schedDraft[tt.id]; inp.blur(); put({...tt, sendAt: +d}); syncNotifs(); return; }
   if (act === 'dayfocus') { dayFrom = b.getBoundingClientRect(); dayFocus = Number(b.dataset.d); render(); dayZoom(true); return; }
-  if (act === 'dayclose') { if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; dayZoom(false); return; }
+  if (act === 'dayclose') { const it = e.target.closest('.car .di'); if (it && !it.classList.contains('on')) { it.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'}); return; } dayZoom(false); return; }
   if (act === 'unsched') { const t = tasks[b.closest('[data-id]').dataset.id]; if (t) { const n = {...t}; delete n.sendAt; put(n); syncNotifs(); } return; }
   if (act === 'wa') { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); return; }
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;

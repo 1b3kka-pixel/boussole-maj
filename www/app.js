@@ -419,12 +419,19 @@ function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch
 function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
   const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
   return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
-  ${L.length ? `<div class="dl car">${L.map((x, i) => `<div class="di ${x.k}${i ? '' : ' on'}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>${L.length > 1 ? `<div class="dots">${L.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
+  ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
   <button class="more" data-act="dayclose">Fermer</button></section></div>`; }
 function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.width / 2; let best = 0, bd = 1e9; const items = [...c.children];
   items.forEach((el, i) => { const b = el.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
   items.forEach((el, i) => el.classList.toggle('on', i === best)); const dots = c.parentNode.querySelectorAll('.dots i'); dots.forEach((d, i) => d.classList.toggle('on', i === best)); }
-document.addEventListener('scroll', e => { const c = e.target; if (c && c.classList && c.classList.contains('car')) carFocus(c); }, true);
+/* ---------- focus de page : le bloc regardé est net, le reste s'estompe ---------- */
+let pfT = 0;
+function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean); if (!els.length) return;
+  const H = innerHeight, line = scrollY < 40 ? 0 : H * .38; let best = els[0], bd = 1e9;
+  for (const el of els) { const r = el.getBoundingClientRect(); if (r.height < 4) continue; const d = line < r.top ? r.top - line : line > r.bottom ? line - r.bottom : 0; if (d < bd) { bd = d; best = el; } }
+  document.body.classList.add('pfocus'); for (const el of els) el.classList.toggle('infocus', el === best); }
+addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
+addEventListener('resize', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); });
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
@@ -507,7 +514,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   pending = false;
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
-  tick(); syncNotifs(); }
+  tick(); syncNotifs(); pageFocus(); }
 
 /* ---------- Nuit douce : couleurs du fond selon l'heure ---------- */
 const SKY = [[0,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550'],[5.5,'#121429','#1c1f38','#a9b8ff','#262b52','#33284f'],[7,'#231b33','#2e2440','#ffb38a','#5a3461','#8f5466'],[9.5,'#132538','#1c3048','#ffd166','#235079','#2f6c8a'],[13,'#13304b','#1b3c5a','#8ee6ff','#1f6293','#2b80a6'],[16,'#1a2c44','#233853','#ffc98a','#2e5480','#5a5d8e'],[18,'#2a1f3d','#352a4b','#ffb070','#6b3a6b','#b0565c'],[20,'#14172a','#1e2238','#7ee0b5','#2b3157','#3b2c5a'],[24,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550']];
