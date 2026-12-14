@@ -394,10 +394,28 @@ function nextDayTxt(){ const n = new Date(), md = weekMode(n);
   for (let i = 1; i < 8; i++) { const d = new Date(+n + i * 864e5), m = weekMode(d); if (!DAYLBL[m]) continue;
     return `${i === 1 ? 'Demain' : d.toLocaleDateString('fr-FR', {weekday: 'long'}).replace(/^./, c => c.toUpperCase())} : ${DAYLBL[m].toLowerCase()}.`; }
   return ''; }
+/* ---------- un jour en focus : le fond s'assombrit, les priorités du jour ---------- */
+let dayFocus = null;
+function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +a, Z = A + 864e5, inD = x => x >= A && x < Z, out = [];
+  for (const x of allEvs ? allEvs().filter(x => +x.s < Z && +x.e > A) : []) out.push({at: x.allDay ? A : +x.s, t: x.allDay ? 'Toute la journée' : hmw(x.s), n: x.title, k: x.rid ? 'rout' : 'rdv'});
+  for (const t of all().filter(t => t.status !== 'done')) {
+    for (const sl of (t.slots || [])) if (inD(sl.s)) out.push({at: sl.s, t: `${hmw(sl.s)} – ${hmw(sl.e)}`, n: t.title, k: 'fond'});
+    if (t.msg && t.sendAt && inD(t.sendAt)) out.push({at: t.sendAt, t: hmw(t.sendAt), n: t.title, k: 'msg'});
+    else if (t.msg && !t.sendAt && inD(+msgDay(t)) && !sameDay(Date.now()) ) out.push({at: A + 1, t: 'Dans la journée', n: t.title, k: 'msg'});
+    else if (t.due && inD(t.due) && !t.fond && !t.msg) out.push({at: t.due, t: 'Échéance', n: t.title, k: 'due'});
+    else if (sameDay(A + 12 * 3600e3) && !t.fond && !t.msg && qOf(t) === 0) out.push({at: A + 2, t: 'Aujourd’hui', n: t.title, k: 'hot'});
+    if (t.msg && !t.sendAt && sameDay(A + 12 * 3600e3) && inD(+msgDay(t))) out.push({at: A + 1, t: 'Aujourd’hui', n: t.title, k: 'msg'}); }
+  return out.sort((p, q) => p.at - q.at); }
+function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch (e) { return false; } }
+function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
+  const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
+  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
+  ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
+  <button class="more" data-act="dayclose">Fermer</button></section></div>`; }
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
-  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
+  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span>${impHtml()}</div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
@@ -475,7 +493,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
-  const P = planOn(); $('#main').innerHTML = infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   tick(); syncNotifs(); }
 
 /* ---------- Nuit douce : couleurs du fond selon l'heure ---------- */
@@ -507,6 +525,8 @@ document.addEventListener('click', e => {
     if (!hmv) { schedErr[tt.id] = 'Écris une heure, par exemple 8:47 ou 16h52.'; render(); return; }
     const d = msgDay(tt); d.setHours(hmv[0], hmv[1], 0, 0); if (+d <= Date.now()) { schedErr[tt.id] = 'Cette heure est déjà passée.'; render(); return; }
     delete schedErr[tt.id]; delete schedDraft[tt.id]; inp.blur(); put({...tt, sendAt: +d}); syncNotifs(); return; }
+  if (act === 'dayfocus') { dayFocus = Number(b.dataset.d); render(); return; }
+  if (act === 'dayclose') { if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; dayFocus = null; render(); return; }
   if (act === 'unsched') { const t = tasks[b.closest('[data-id]').dataset.id]; if (t) { const n = {...t}; delete n.sendAt; put(n); syncNotifs(); } return; }
   if (act === 'wa') { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); return; }
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
