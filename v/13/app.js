@@ -57,9 +57,9 @@ function wkKey(d = new Date()){ const t = new Date(d); t.setHours(0, 0, 0, 0); t
 const SCHOOL = (window.PERSO && PERSO.school) || {};
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
   if (wd > 5) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
-const ROUT = []; // routines : rien à rappeler, rien à demander
+const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}}]; // les jours en entreprise seulement, sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
-function routs(d = new Date()){ const m = weekMode(d); return ROUT.map(r => ({...r, at: r.at[m] || r.at.x})); }
+function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
 function rState(id){ const r = settings.rday; return r && r.day === today() ? r[id] || null : null; }
 /* ---------- imprévu : un geste, tout est prêt ---------- */
 const IMPR = [['malade', 'annuler et me reposer', 'Je suis malade'], ['retard', 'prévenir', 'Je suis en retard'], ['transport', 'autre trajet', 'Transports bloqués'], ['fatigue', 'alléger ma journée', 'Pas la force']];
@@ -96,7 +96,8 @@ function impSheet(){ const i = impOn(); if (!i || i.seen) return ''; if (i.sent 
 function allEvs(){ const n = new Date(), out = (evs || []).filter(x => !x.allDay && !hidEv(x));
   for (const r of routs()) { if (rState(r.id) === 'skip') continue; const [h, m] = r.at.split(':').map(Number), s = new Date(n); s.setHours(h, m || 0, 0, 0); out.push({title: r.title, s, e: new Date(+s + r.dur * 60000), rid: r.id}); }
   return out.sort((a, b) => a.s - b.s); }
-function routHtml(){ const md = weekMode(), n = Date.now(); return routs().filter(r => !rState(r.id)).map(r => { const [h, m] = r.at.split(':').map(Number), s = new Date(); s.setHours(h, m || 0, 0, 0); if (+s + r.dur * 60000 < n) return '';
+function routHtml(){ return ''; }
+function routHtmlOld(){ const md = weekMode(), n = Date.now(); return routs().filter(r => !rState(r.id)).map(r => { const [h, m] = r.at.split(':').map(Number), s = new Date(); s.setHours(h, m || 0, 0, 0); if (+s + r.dur * 60000 < n) return '';
   return `<section class="card"><div class="qh"><strong>${esc(r.title)} ce soir vers ${hm(s)} ?</strong><small>${md === 'ecole' ? 'jour d’école' : md === 'travail' ? 'jour de travail' : ''}</small></div><div class="acts" style="margin-top:6px"><button class="btn" data-act="rkeep" data-r="${r.id}">Je garde</button><button class="btn ghost" data-act="rskip" data-r="${r.id}">Pas aujourd’hui</button></div></section>`; }).join(''); }
 
 const MARGE = 15; // minutes de marge avant une fin ou un rendez-vous
@@ -163,7 +164,7 @@ function depSignal(r){ const N = Date.now(), sig = prepSignals(r).filter(t => t 
   chime(end ? 3 : 2); if (BS.blink) BS.blink().catch(() => {}); }
 
 /* ---------- notifications (même app fermée) ---------- */
-const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'Dans 15 minutes, un rappel t’attend dans Boussole.', rout: 'Un petit rappel t’attend dans Boussole.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
+const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'Dans 15 minutes, c’est l’heure de ta routine du soir.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
 function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
@@ -393,10 +394,28 @@ function nextDayTxt(){ const n = new Date(), md = weekMode(n);
   for (let i = 1; i < 8; i++) { const d = new Date(+n + i * 864e5), m = weekMode(d); if (!DAYLBL[m]) continue;
     return `${i === 1 ? 'Demain' : d.toLocaleDateString('fr-FR', {weekday: 'long'}).replace(/^./, c => c.toUpperCase())} : ${DAYLBL[m].toLowerCase()}.`; }
   return ''; }
+/* ---------- un jour en focus : le fond s'assombrit, les priorités du jour ---------- */
+let dayFocus = null;
+function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +a, Z = A + 864e5, inD = x => x >= A && x < Z, out = [];
+  for (const x of allEvs ? allEvs().filter(x => +x.s < Z && +x.e > A) : []) out.push({at: x.allDay ? A : +x.s, t: x.allDay ? 'Toute la journée' : hmw(x.s), n: x.title, k: x.rid ? 'rout' : 'rdv'});
+  for (const t of all().filter(t => t.status !== 'done')) {
+    for (const sl of (t.slots || [])) if (inD(sl.s)) out.push({at: sl.s, t: `${hmw(sl.s)} – ${hmw(sl.e)}`, n: t.title, k: 'fond'});
+    if (t.msg && t.sendAt && inD(t.sendAt)) out.push({at: t.sendAt, t: hmw(t.sendAt), n: t.title, k: 'msg'});
+    else if (t.msg && !t.sendAt && inD(+msgDay(t)) && !sameDay(Date.now()) ) out.push({at: A + 1, t: 'Dans la journée', n: t.title, k: 'msg'});
+    else if (t.due && inD(t.due) && !t.fond && !t.msg) out.push({at: t.due, t: 'Échéance', n: t.title, k: 'due'});
+    else if (sameDay(A + 12 * 3600e3) && !t.fond && !t.msg && qOf(t) === 0) out.push({at: A + 2, t: 'Aujourd’hui', n: t.title, k: 'hot'});
+    if (t.msg && !t.sendAt && sameDay(A + 12 * 3600e3) && inD(+msgDay(t))) out.push({at: A + 1, t: 'Aujourd’hui', n: t.title, k: 'msg'}); }
+  return out.sort((p, q) => p.at - q.at); }
+function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch (e) { return false; } }
+function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
+  const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
+  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
+  ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
+  <button class="more" data-act="dayclose">Fermer</button></section></div>`; }
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
-  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
+  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span>${impHtml()}</div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
@@ -474,7 +493,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
-  const P = planOn(); $('#main').innerHTML = infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   tick(); syncNotifs(); }
 
 /* ---------- Nuit douce : couleurs du fond selon l'heure ---------- */
@@ -506,6 +525,8 @@ document.addEventListener('click', e => {
     if (!hmv) { schedErr[tt.id] = 'Écris une heure, par exemple 8:47 ou 16h52.'; render(); return; }
     const d = msgDay(tt); d.setHours(hmv[0], hmv[1], 0, 0); if (+d <= Date.now()) { schedErr[tt.id] = 'Cette heure est déjà passée.'; render(); return; }
     delete schedErr[tt.id]; delete schedDraft[tt.id]; inp.blur(); put({...tt, sendAt: +d}); syncNotifs(); return; }
+  if (act === 'dayfocus') { dayFocus = Number(b.dataset.d); render(); return; }
+  if (act === 'dayclose') { if (e.target.closest('[data-stop]') && !e.target.closest('button')) return; dayFocus = null; render(); return; }
   if (act === 'unsched') { const t = tasks[b.closest('[data-id]').dataset.id]; if (t) { const n = {...t}; delete n.sendAt; put(n); syncNotifs(); } return; }
   if (act === 'wa') { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); return; }
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
