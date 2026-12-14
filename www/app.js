@@ -57,9 +57,9 @@ function wkKey(d = new Date()){ const t = new Date(d); t.setHours(0, 0, 0, 0); t
 const SCHOOL = (window.PERSO && PERSO.school) || {};
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
   if (wd > 5) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
-const ROUT = []; // routines : rien à rappeler, rien à demander
+const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}}]; // les jours en entreprise seulement, sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
-function routs(d = new Date()){ const m = weekMode(d); return ROUT.map(r => ({...r, at: r.at[m] || r.at.x})); }
+function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
 function rState(id){ const r = settings.rday; return r && r.day === today() ? r[id] || null : null; }
 /* ---------- imprévu : un geste, tout est prêt ---------- */
 const IMPR = [['malade', 'annuler et me reposer', 'Je suis malade'], ['retard', 'prévenir', 'Je suis en retard'], ['transport', 'autre trajet', 'Transports bloqués'], ['fatigue', 'alléger ma journée', 'Pas la force']];
@@ -96,7 +96,8 @@ function impSheet(){ const i = impOn(); if (!i || i.seen) return ''; if (i.sent 
 function allEvs(){ const n = new Date(), out = (evs || []).filter(x => !x.allDay && !hidEv(x));
   for (const r of routs()) { if (rState(r.id) === 'skip') continue; const [h, m] = r.at.split(':').map(Number), s = new Date(n); s.setHours(h, m || 0, 0, 0); out.push({title: r.title, s, e: new Date(+s + r.dur * 60000), rid: r.id}); }
   return out.sort((a, b) => a.s - b.s); }
-function routHtml(){ const md = weekMode(), n = Date.now(); return routs().filter(r => !rState(r.id)).map(r => { const [h, m] = r.at.split(':').map(Number), s = new Date(); s.setHours(h, m || 0, 0, 0); if (+s + r.dur * 60000 < n) return '';
+function routHtml(){ return ''; }
+function routHtmlOld(){ const md = weekMode(), n = Date.now(); return routs().filter(r => !rState(r.id)).map(r => { const [h, m] = r.at.split(':').map(Number), s = new Date(); s.setHours(h, m || 0, 0, 0); if (+s + r.dur * 60000 < n) return '';
   return `<section class="card"><div class="qh"><strong>${esc(r.title)} ce soir vers ${hm(s)} ?</strong><small>${md === 'ecole' ? 'jour d’école' : md === 'travail' ? 'jour de travail' : ''}</small></div><div class="acts" style="margin-top:6px"><button class="btn" data-act="rkeep" data-r="${r.id}">Je garde</button><button class="btn ghost" data-act="rskip" data-r="${r.id}">Pas aujourd’hui</button></div></section>`; }).join(''); }
 
 const MARGE = 15; // minutes de marge avant une fin ou un rendez-vous
@@ -163,7 +164,7 @@ function depSignal(r){ const N = Date.now(), sig = prepSignals(r).filter(t => t 
   chime(end ? 3 : 2); if (BS.blink) BS.blink().catch(() => {}); }
 
 /* ---------- notifications (même app fermée) ---------- */
-const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'Dans 15 minutes, un rappel t’attend dans Boussole.', rout: 'Un petit rappel t’attend dans Boussole.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
+const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'Dans 15 minutes, c’est l’heure de ta routine du soir.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
 function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
