@@ -437,10 +437,14 @@ function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.widt
   items.forEach((el, i) => el.classList.toggle('on', i === best)); const dots = c.parentNode.querySelectorAll('.dots i'); dots.forEach((d, i) => d.classList.toggle('on', i === best)); }
 /* ---------- focus de page : le bloc regardé est net, le reste s'estompe ---------- */
 let pfT = 0;
+let pfCur = null;
+// Position dans la page sans tenir compte du petit rétrécissement des sections floues (sinon le focus hésite et clignote).
+const docTop = el => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y; };
 function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean); if (!els.length) return;
-  const H = innerHeight, line = scrollY < 40 ? 0 : H * .38; let best = els[0], bd = 1e9;
-  for (const el of els) { const r = el.getBoundingClientRect(); if (r.height < 4) continue; const d = line < r.top ? r.top - line : line > r.bottom ? line - r.bottom : 0; if (d < bd) { bd = d; best = el; } }
-  document.body.classList.add('pfocus'); for (const el of els) el.classList.toggle('infocus', el === best); }
+  const H = innerHeight, line = scrollY + (scrollY < 40 ? 0 : H * .5); let best = els[0], bd = 1e9, cd = 1e9;
+  for (const el of els) { const h = el.offsetHeight; if (h < 4) continue; const t = docTop(el), d = line < t ? t - line : line > t + h ? line - t - h : 0; if (d < bd) { bd = d; best = el; } if (el === pfCur) cd = d; }
+  if (pfCur && pfCur !== best && document.contains(pfCur) && cd <= bd + 60) best = pfCur;
+  pfCur = best; document.body.classList.add('pfocus'); for (const el of els) { const on = el === best; if (el.classList.contains('infocus') !== on) el.classList.toggle('infocus', on); } }
 addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
 addEventListener('resize', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); });
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;

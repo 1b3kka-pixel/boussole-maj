@@ -265,3 +265,4 @@ input::placeholder{color:rgba(238,240,250,.4)}
 html:has(body.pfocus){scroll-snap-type:y mandatory}
 .pfocus #scr{scroll-snap-align:start;scroll-snap-stop:always}
 .pfocus #main > section,.pfocus #main > details{scroll-snap-align:center;scroll-snap-stop:always}
+.pfocus #scr,.pfocus #main > section,.pfocus #main > details{will-change:opacity,filter,transform;backface-visibility:hidden}
