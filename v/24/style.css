@@ -260,8 +260,13 @@ input::placeholder{color:rgba(238,240,250,.4)}
 .pfocus #scr,.pfocus #main > section,.pfocus #main > details{transition:opacity .45s ease,filter .45s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
 .pfocus #scr:not(.infocus),.pfocus #main > section:not(.infocus),.pfocus #main > details:not(.infocus){opacity:.28;filter:blur(1.6px) saturate(.6);transform:scale(.97)}
 .pfocus .infocus{opacity:1;filter:none;transform:none}
-.pfocus #main{padding-bottom:48vh}
+.pfocus #main{padding-bottom:78vh}
 /* L'aimant : chaque glissement s'arrête sur une section, centrée, même en allant vite. */
 html:has(body.pfocus){scroll-snap-type:y mandatory}
 .pfocus #scr{scroll-snap-align:start;scroll-snap-stop:always}
-.pfocus #main > section,.pfocus #main > details{scroll-snap-align:center;scroll-snap-stop:always}
+.pfocus #main > section,.pfocus #main > details{scroll-snap-align:start;scroll-margin-top:14vh;scroll-snap-stop:always}
+.pfocus #scr,.pfocus #main > section,.pfocus #main > details{will-change:opacity}
+.pfocus #scr:has(.fan.on),.pfocus #scr:has(.imps){position:relative;z-index:20;opacity:1!important;filter:none!important;transform:none!important}
+/* Imprévu : petit rond « ! » et menu ancré sous le bouton (choix du 15/12). */
+.scr .impb{width:34px;height:34px;padding:0;justify-content:center;font-size:0;gap:0;background:rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(6px)}.scr .impb::before{content:"!";font-size:16px;font-weight:700}.scr .impb svg{display:none}
+.fan{background:rgba(10,14,28,.25)}.fbox{left:auto;right:14px;width:232px;top:calc(62px + env(safe-area-inset-top));padding:6px;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.35);transform-origin:top right;transform:scale(.92);opacity:0;transition:transform .18s,opacity .18s}.fan.on .fbox{transform:none;opacity:1}.fbox::before{content:"";position:absolute;top:-6px;right:34px;width:12px;height:12px;background:#1e2238;transform:rotate(45deg);border-radius:2px}.rs{flex-direction:column;align-items:flex-start;gap:1px;font-size:15px;font-weight:400;padding:10px 12px;border-radius:12px}.rs small{font-size:12px;text-align:left}

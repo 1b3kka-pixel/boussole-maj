@@ -441,9 +441,10 @@ let pfCur = null;
 // Position dans la page sans tenir compte du petit rétrécissement des sections floues (sinon le focus hésite et clignote).
 const docTop = el => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y; };
 function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean); if (!els.length) return;
-  const H = innerHeight, line = scrollY + (scrollY < 40 ? 0 : H * .5); let best = els[0], bd = 1e9, cd = 1e9;
-  for (const el of els) { const h = el.offsetHeight; if (h < 4) continue; const t = docTop(el), d = line < t ? t - line : line > t + h ? line - t - h : 0; if (d < bd) { bd = d; best = el; } if (el === pfCur) cd = d; }
-  if (pfCur && pfCur !== best && document.contains(pfCur) && cd <= bd + 60) best = pfCur;
+  // Chaque section s'aimante en haut de l'écran (14 % du haut) : la section en focus est celle dont la place aimantée est la plus proche.
+  const H = innerHeight, y = scrollY, M = H * .14, maxY = document.documentElement.scrollHeight - H; let best = els[0], bd = 1e9, cd = 1e9;
+  for (const el of els) { const h = el.offsetHeight; if (h < 4) continue; const t0 = el.id === 'scr' ? 0 : Math.min(maxY, Math.max(0, docTop(el) - M)), t1 = t0 + Math.max(0, h - H * .6); const d = y < t0 ? t0 - y : y > t1 ? y - t1 : 0; if (d < bd) { bd = d; best = el; } if (el === pfCur) cd = d; }
+  if (pfCur && pfCur !== best && document.contains(pfCur) && cd <= bd + 40) best = pfCur;
   pfCur = best; document.body.classList.add('pfocus'); for (const el of els) { const on = el === best; if (el.classList.contains('infocus') !== on) el.classList.toggle('infocus', on); } }
 addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
 addEventListener('resize', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); });

@@ -260,11 +260,11 @@ input::placeholder{color:rgba(238,240,250,.4)}
 .pfocus #scr,.pfocus #main > section,.pfocus #main > details{transition:opacity .45s ease,filter .45s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
 .pfocus #scr:not(.infocus),.pfocus #main > section:not(.infocus),.pfocus #main > details:not(.infocus){opacity:.28;filter:blur(1.6px) saturate(.6);transform:scale(.97)}
 .pfocus .infocus{opacity:1;filter:none;transform:none}
-.pfocus #main{padding-bottom:48vh}
+.pfocus #main{padding-bottom:78vh}
 /* L'aimant : chaque glissement s'arrête sur une section, centrée, même en allant vite. */
 html:has(body.pfocus){scroll-snap-type:y mandatory}
 .pfocus #scr{scroll-snap-align:start;scroll-snap-stop:always}
-.pfocus #main > section,.pfocus #main > details{scroll-snap-align:center;scroll-snap-stop:always}
+.pfocus #main > section,.pfocus #main > details{scroll-snap-align:start;scroll-margin-top:14vh;scroll-snap-stop:always}
 .pfocus #scr,.pfocus #main > section,.pfocus #main > details{will-change:opacity}
 .pfocus #scr:has(.fan.on),.pfocus #scr:has(.imps){position:relative;z-index:20;opacity:1!important;filter:none!important;transform:none!important}
 /* Imprévu : petit rond « ! » et menu ancré sous le bouton (choix du 15/12). */
