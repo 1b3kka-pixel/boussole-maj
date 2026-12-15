@@ -261,3 +261,7 @@ input::placeholder{color:rgba(238,240,250,.4)}
 .pfocus #scr:not(.infocus),.pfocus #main > section:not(.infocus),.pfocus #main > details:not(.infocus){opacity:.28;filter:blur(1.6px) saturate(.6);transform:scale(.97)}
 .pfocus .infocus{opacity:1;filter:none;transform:none}
 .pfocus #main{padding-bottom:48vh}
+/* L'aimant : chaque glissement s'arrête sur une section, centrée, même en allant vite. */
+html:has(body.pfocus){scroll-snap-type:y mandatory}
+.pfocus #scr{scroll-snap-align:start;scroll-snap-stop:always}
+.pfocus #main > section,.pfocus #main > details{scroll-snap-align:center;scroll-snap-stop:always}

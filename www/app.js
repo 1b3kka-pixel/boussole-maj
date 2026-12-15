@@ -438,7 +438,7 @@ function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.widt
 /* ---------- focus de page : le bloc regardé est net, le reste s'estompe ---------- */
 let pfT = 0;
 function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean); if (!els.length) return;
-  const H = innerHeight, line = scrollY < 40 ? 0 : H * .38; let best = els[0], bd = 1e9;
+  const H = innerHeight, line = scrollY < 40 ? 0 : H * .5; let best = els[0], bd = 1e9;
   for (const el of els) { const r = el.getBoundingClientRect(); if (r.height < 4) continue; const d = line < r.top ? r.top - line : line > r.bottom ? line - r.bottom : 0; if (d < bd) { bd = d; best = el; } }
   document.body.classList.add('pfocus'); for (const el of els) el.classList.toggle('infocus', el === best); }
 addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
