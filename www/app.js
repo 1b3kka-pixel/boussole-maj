@@ -547,9 +547,13 @@ function settingsHtml(){
 function render(){ const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
+  // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
+  const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
+  document.body.classList.add('pfnt');
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
-  tick(); syncNotifs(); pageFocus(); }
+  if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
+  tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
 /* ---------- Nuit douce : couleurs du fond selon l'heure ---------- */
 const SKY = [[0,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550'],[5.5,'#121429','#1c1f38','#a9b8ff','#262b52','#33284f'],[7,'#231b33','#2e2440','#ffb38a','#5a3461','#8f5466'],[9.5,'#132538','#1c3048','#ffd166','#235079','#2f6c8a'],[13,'#13304b','#1b3c5a','#8ee6ff','#1f6293','#2b80a6'],[16,'#1a2c44','#233853','#ffc98a','#2e5480','#5a5d8e'],[18,'#2a1f3d','#352a4b','#ffb070','#6b3a6b','#b0565c'],[20,'#14172a','#1e2238','#7ee0b5','#2b3157','#3b2c5a'],[24,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550']];

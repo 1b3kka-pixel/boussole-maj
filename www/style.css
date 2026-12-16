@@ -303,3 +303,4 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .pfocus #scr,.pfocus #main > section,.pfocus #main > details{transition:opacity .35s ease!important}
 .pfocus #scr:not(.infocus),.pfocus #main > section:not(.infocus),.pfocus #main > details:not(.infocus){opacity:.3;filter:none!important;transform:none!important}
 .scr .impb,.muteb{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.pfnt #scr,.pfnt #main > section,.pfnt #main > details{transition:none!important}
