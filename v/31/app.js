@@ -425,14 +425,15 @@ function nextDayTxt(){ const n = new Date(), md = weekMode(n);
 /* ---------- un jour en focus : le fond s'assombrit, les priorités du jour ---------- */
 let dayFocus = null, dayFrom = null, dayAnim = false;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && ov.querySelector('.dbox'); if (!box) { if (!open) { dayFocus = null; render(); } return; } if (dayAnim && open) return; if (!open && dayAnim) { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); }
+function dayShut(){ dayFocus = null; const o = document.querySelector('.dayf'); if (o) o.remove(); }
+function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && ov.querySelector('.dbox'); if (!box) { if (!open) dayShut(); return; } if (dayAnim && open) return; if (!open && dayAnim) { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); }
   const r = box.getBoundingClientRect(), f = dayFrom || {left: r.left + r.width / 2 - 20, top: r.top + r.height / 2 - 20, width: 40, height: 40};
   const from = `translate(${f.left + f.width / 2 - (r.left + r.width / 2)}px, ${f.top + f.height / 2 - (r.top + r.height / 2)}px) scale(${f.width / r.width}, ${f.height / r.height})`;
   const kids = box.children, D = open ? 420 : 300; dayAnim = true; clearTimeout(dayZoom.w); dayZoom.w = setTimeout(() => { dayAnim = false; }, D + 400);
   const a = box.animate(open ? [{transform: from, borderRadius: '14px', opacity: .6}, {transform: 'none', borderRadius: '26px', opacity: 1}] : [{transform: 'none', opacity: 1}, {transform: from, opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
-  ov.animate(open ? [{backgroundColor: 'rgba(2,4,10,0)', backdropFilter: 'blur(0px)'}, {backgroundColor: 'rgba(2,4,10,.84)', backdropFilter: 'blur(10px)'}] : [{opacity: 1}, {opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
+  ov.animate(open ? [{opacity: 0}, {opacity: 1}] : [{opacity: 1}, {opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
   for (const k of kids) k.animate(open ? [{opacity: 0}, {opacity: 0, offset: .45}, {opacity: 1}] : [{opacity: 1}, {opacity: 0, offset: .4}, {opacity: 0}], {duration: D, easing: 'ease-out', fill: 'both'});
-  a.onfinish = () => { dayAnim = false; if (!open) { dayFocus = null; render(); } else { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); for (const k of kids) k.getAnimations().forEach(x => x.cancel()); } }; }
+  a.onfinish = () => { dayAnim = false; if (!open) dayShut(); else { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); for (const k of kids) k.getAnimations().forEach(x => x.cancel()); } }; }
 function evsOn(A, Z){ const out = (evs || []).filter(x => !x.allDay && !hidEv(x) && +x.s < Z && +x.e > A), d = new Date(A + 12 * 3600e3);
   for (const r of routs(d)) { const [h, m] = r.at.split(':').map(Number), s = new Date(A); s.setHours(h, m || 0, 0, 0); if (+s >= A && +s < Z && !(sameDay(+s) && rState(r.id) === 'skip')) out.push({title: r.title, s, e: new Date(+s + r.dur * 60000), rid: r.id}); }
   return out; }
@@ -547,9 +548,13 @@ function settingsHtml(){
 function render(){ const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
+  // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
+  const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
+  document.body.classList.add('pfnt');
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
-  tick(); syncNotifs(); pageFocus(); }
+  if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
+  tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
 /* ---------- Nuit douce : couleurs du fond selon l'heure ---------- */
 const SKY = [[0,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550'],[5.5,'#121429','#1c1f38','#a9b8ff','#262b52','#33284f'],[7,'#231b33','#2e2440','#ffb38a','#5a3461','#8f5466'],[9.5,'#132538','#1c3048','#ffd166','#235079','#2f6c8a'],[13,'#13304b','#1b3c5a','#8ee6ff','#1f6293','#2b80a6'],[16,'#1a2c44','#233853','#ffc98a','#2e5480','#5a5d8e'],[18,'#2a1f3d','#352a4b','#ffb070','#6b3a6b','#b0565c'],[20,'#14172a','#1e2238','#7ee0b5','#2b3157','#3b2c5a'],[24,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550']];
@@ -583,7 +588,7 @@ document.addEventListener('click', e => {
     if (!hmv) { schedErr[tt.id] = 'Écris une heure, par exemple 8:47 ou 16h52.'; render(); return; }
     const d = msgDay(tt); d.setHours(hmv[0], hmv[1], 0, 0); if (+d <= Date.now()) { schedErr[tt.id] = 'Cette heure est déjà passée.'; render(); return; }
     delete schedErr[tt.id]; delete schedDraft[tt.id]; inp.blur(); put({...tt, sendAt: +d}); syncNotifs(); return; }
-  if (act === 'dayfocus') { dayFrom = b.getBoundingClientRect(); dayFocus = Number(b.dataset.d); render(); dayZoom(true); return; }
+  if (act === 'dayfocus') { dayFrom = b.getBoundingClientRect(); dayFocus = Number(b.dataset.d); const old = document.querySelector('.dayf'); if (old) old.remove(); $('#main').insertAdjacentHTML('afterbegin', dayFocusHtml()); dayZoom(true); return; }
   if (act === 'dayclose') { const it = e.target.closest('.car .di'); if (it && !it.classList.contains('on')) { it.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'}); return; } dayZoom(false); return; }
   if (act === 'unsched') { const t = tasks[b.closest('[data-id]').dataset.id]; if (t) { const n = {...t}; delete n.sendAt; put(n); syncNotifs(); } return; }
   if (act === 'wa') { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); return; }
