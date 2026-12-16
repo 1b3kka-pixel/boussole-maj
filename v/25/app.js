@@ -430,8 +430,7 @@ function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch
 function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
   const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
   return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
-  ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}
-  <button class="more" data-act="dayclose">Fermer</button></section></div>`; }
+  ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}</section></div>`; }
 function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.width / 2; let best = 0, bd = 1e9; const items = [...c.children];
   items.forEach((el, i) => { const b = el.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
   items.forEach((el, i) => el.classList.toggle('on', i === best)); const dots = c.parentNode.querySelectorAll('.dots i'); dots.forEach((d, i) => d.classList.toggle('on', i === best)); }
@@ -441,9 +440,10 @@ let pfCur = null;
 // Position dans la page sans tenir compte du petit rétrécissement des sections floues (sinon le focus hésite et clignote).
 const docTop = el => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y; };
 function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean); if (!els.length) return;
-  const H = innerHeight, line = scrollY + (scrollY < 40 ? 0 : H * .5); let best = els[0], bd = 1e9, cd = 1e9;
-  for (const el of els) { const h = el.offsetHeight; if (h < 4) continue; const t = docTop(el), d = line < t ? t - line : line > t + h ? line - t - h : 0; if (d < bd) { bd = d; best = el; } if (el === pfCur) cd = d; }
-  if (pfCur && pfCur !== best && document.contains(pfCur) && cd <= bd + 60) best = pfCur;
+  // Chaque section s'aimante en haut de l'écran (14 % du haut) : la section en focus est celle dont la place aimantée est la plus proche.
+  const H = innerHeight, y = scrollY, M = H * .14, maxY = document.documentElement.scrollHeight - H; let best = els[0], bd = 1e9, cd = 1e9;
+  for (const el of els) { const h = el.offsetHeight; if (h < 4) continue; const t0 = el.id === 'scr' ? 0 : Math.min(maxY, Math.max(0, docTop(el) - M)), t1 = t0 + Math.max(0, h - H * .6); const d = y < t0 ? t0 - y : y > t1 ? y - t1 : 0; if (d < bd) { bd = d; best = el; } if (el === pfCur) cd = d; }
+  if (pfCur && pfCur !== best && document.contains(pfCur) && cd <= bd + 40) best = pfCur;
   pfCur = best; document.body.classList.add('pfocus'); for (const el of els) { const on = el === best; if (el.classList.contains('infocus') !== on) el.classList.toggle('infocus', on); } }
 addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
 addEventListener('resize', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); });
