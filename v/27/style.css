@@ -270,3 +270,30 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 /* Imprévu : petit rond « ! » et menu ancré sous le bouton (choix du 15/12). */
 .scr .impb{width:34px;height:34px;padding:0;justify-content:center;font-size:0;gap:0;background:rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(6px)}.scr .impb::before{content:"!";font-size:16px;font-weight:700}.scr .impb svg{display:none}
 .fan{background:rgba(10,14,28,.25)}.fbox{left:auto;right:14px;width:232px;top:calc(62px + env(safe-area-inset-top));padding:6px;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.35);transform-origin:top right;transform:scale(.92);opacity:0;transition:transform .18s,opacity .18s}.fan.on .fbox{transform:none;opacity:1}.fbox::before{content:"";position:absolute;top:-6px;right:34px;width:12px;height:12px;background:#1e2238;transform:rotate(45deg);border-radius:2px}.rs{flex-direction:column;align-items:flex-start;gap:1px;font-size:15px;font-weight:400;padding:10px 12px;border-radius:12px}.rs small{font-size:12px;text-align:left}
+/* Carte du jour : « le fil », compacte, sans bouton Fermer (choix du 16/12). */
+.dayf .more{display:none!important}
+.dayf .dbox{background:#1b2036;padding:18px 18px 12px;border-radius:22px;max-width:360px}
+.dayf .dk{font-size:10.5px;letter-spacing:.14em;opacity:.65;font-weight:600}
+.dayf h3{font-size:19px;font-weight:600;margin:3px 0 12px}
+.dayf .dl{gap:0;position:relative;padding-left:20px}.dayf .dl::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;border-radius:1px;background:rgba(255,255,255,.12)}
+.dayf .di{position:relative;flex-direction:column;align-items:flex-start;gap:1px;background:none!important;box-shadow:none!important;padding:0 0 14px}
+.dayf .di::before{content:"";position:absolute;left:-19px;top:5px;width:10px;height:10px;border-radius:50%;background:#1b2036;box-shadow:inset 0 0 0 2px rgba(255,255,255,.4)}
+.dayf .di.fond::before,.dayf .di.hot::before,.dayf .di.msg::before{background:#7ee0b5;box-shadow:0 0 0 4px rgba(126,224,181,.2)}
+.dayf .di time{font-size:11.5px;font-weight:600;opacity:.6;min-width:0}
+.dayf .di span{font-size:14px;line-height:1.35}
+.dayf .dbox{max-width:300px;padding:16px 16px 8px}.dayf h3{font-size:16px;margin-bottom:10px}.dayf .di{padding-bottom:10px}.dayf .di span{font-size:13px}.dayf .di time{font-size:10.5px}
+/* Mode silencieux (16/12) : cloche ronde à côté d'Imprévu, menu ancré. */
+.scr .tbtn{display:flex;align-items:center;gap:8px}
+.muteb{width:34px;height:34px;border:0;border-radius:99px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(6px);padding:0;cursor:pointer}
+.muteb.on{background:#7ee0b5;color:#0d2a1f}
+.mutet{font-size:11.5px;font-weight:600;opacity:.85;order:-1}
+.mfan{position:fixed;inset:0;z-index:5;background:rgba(10,14,28,.25);opacity:0;pointer-events:none;transition:opacity .18s}
+.mfan.on{opacity:1;pointer-events:auto}
+.mbox{position:absolute;right:56px;top:calc(62px + env(safe-area-inset-top));width:236px;background:#1e2238;border-radius:18px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.35);transform-origin:top right;transform:scale(.92);transition:transform .18s}
+.mfan.on .mbox{transform:none}
+.mbox::before{content:"";position:absolute;top:-6px;right:12px;width:12px;height:12px;background:#1e2238;transform:rotate(45deg);border-radius:2px}
+.mbox .mh{font-size:11.5px;color:#9aa0bd;padding:8px 12px 6px;line-height:1.35}
+.mbox .rs{flex-direction:column;align-items:flex-start;gap:1px;font-size:15px;font-weight:400;padding:10px 12px;border-radius:12px;color:#eef0fa;cursor:pointer}
+.mbox .rs:active{background:#7ee0b5;color:#0d2a1f}
+.mbox .rs small{font-size:12px;text-align:left}
+.pfocus #scr:has(.mfan.on){position:relative;z-index:20;opacity:1!important;filter:none!important;transform:none!important}

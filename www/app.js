@@ -39,6 +39,13 @@ let restored = false;
 const saveTasks = () => { LS.set('bs_tasks', tasks); backup(); };
 function put(t){ tasks[t.id] = t; saveTasks(); render(); }
 function del(id){ delete tasks[id]; saveTasks(); render(); }
+/* ---------- mode silencieux : aucune notification, ni son, ni lumière ---------- */
+const muteOn = () => { const m = settings.mute; return !!m && (m.until === -1 || Date.now() < m.until); };
+let muteOpen = false;
+const BELL = '<path d="M6 13.5h12l-1.5-2V9a4.5 4.5 0 0 0-9 0v2.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 16.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
+  return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
+  <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const all = () => Object.values(tasks);
@@ -163,7 +170,7 @@ function drawDepart(r){ const N = Date.now(), tot = r.dep - r.start, H = 440, go
   const ob = $('#dobj'), k = r.objs.join('|'); if (ob.dataset.k !== k) { ob.innerHTML = objsHtml(r); ob.dataset.k = k; }
   ob.style.opacity = gone || c === r.steps[r.steps.length - 1] ? 1 : .5; }
 let lastSigAt = 0, ovT = null;
-function depSignal(r){ const N = Date.now(), sig = prepSignals(r).filter(t => t <= N && N - t < 60e3).pop(); if (!sig || sig === lastSigAt) return;
+function depSignal(r){ if (muteOn()) return; const N = Date.now(), sig = prepSignals(r).filter(t => t <= N && N - t < 60e3).pop(); if (!sig || sig === lastSigAt) return;
   lastSigAt = sig; const ov = $('#dov'); if (!ov) return; const end = sig >= r.dep, st = stepAt(r, sig), lastStep = st === r.steps[r.steps.length - 1];
   ov.style.background = end ? 'var(--tim)' : st.c;
   ov.innerHTML = end ? `<div class="w">Pars</div><div class="objs big">${objsHtml(r)}</div>` : `<div class="s">${st.s === sig ? 'Maintenant' : 'Toujours'}</div><div class="w">${esc(st.n)}</div><div class="s">départ dans ${fmtD(Math.round((r.dep - sig) / MIN))}</div>${lastStep ? `<div class="objs big">${objsHtml(r)}</div>` : ''}`;
@@ -192,7 +199,8 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   for (const x of (evs || []).filter(x => !x.allDay && !hidEv(x) && !sameDay(+x.s) && !prepIds.has(x.id))) { add(+x.s - MARGE * 60e3, MSG.ev15); add(+x.s - 5 * 60e3, MSG.ev); }
   list.sort((p, q) => p.at - q.at);
   const out = []; for (const x of list) { const l = out[out.length - 1]; if (l && x.at - l.at < 60e3) { if ((l.body === MSG.end && x.body === MSG.start) || (l.body === MSG.start && x.body === MSG.end)) l.body = 'Temps écoulé : c’est le moment de passer à la suite.'; continue; } out.push(x); }
-  BS.scheduleAll(out.slice(0, 60)).catch(() => {});
+  const mu = settings.mute, keep = !muteOn() ? out : mu.until === -1 ? [] : out.filter(x => x.at >= mu.until);
+  BS.scheduleAll(keep.slice(0, 60)).catch(() => {});
 }, 800); }
 
 /* ---------- minuteur ---------- */
@@ -212,7 +220,7 @@ function timerHtml(T){ const run = !!T.runAt;
   </div></section>`; }
 let lastKey = null, prevLeft = 0, ac = null;
 document.addEventListener('pointerdown', () => { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }, {capture: true});
-function chime(n){ if (!ac) return; try { const t0 = ac.currentTime; [660, 880, 990].slice(0, n).forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), s = t0 + i * .35; o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.16, s + .02); g.gain.exponentialRampToValueAtTime(.001, s + 1.3); o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 1.4); }); } catch (e) {} }
+function chime(n){ if (!ac || muteOn()) return; try { const t0 = ac.currentTime; [660, 880, 990].slice(0, n).forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), s = t0 + i * .35; o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.16, s + .02); g.gain.exponentialRampToValueAtTime(.001, s + 1.3); o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 1.4); }); } catch (e) {} }
 const HATCH = '<defs><pattern id="hz" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#f4dea6"/><rect width="4" height="8" fill="#ebc777"/></pattern></defs>';
 const MIN = 60000;
 function drawRoute(T, el, dur, left){
@@ -463,7 +471,7 @@ function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12,
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
   return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
-function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span>${impHtml()}</div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
+function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
   const T = Math.max(1, M.to - M.from), p = Math.min(1, Math.max(0, (N - M.from) / T)); let segs, labs = '';
@@ -563,6 +571,9 @@ document.addEventListener('click', e => {
   if (act === 'gmailoff') { settings = {...settings, gmail: false, infos: [], mailKey: null}; mailState = 'off'; saveSettings(); return; }
   if (act === 'infovu') { settings = {...settings, infos: (settings.infos || []).map(x => x.id === b.dataset.i ? {...x, seen: true} : x)}; saveSettings(); return; }
   if (act === 'docrm') { settings = {...settings, docs: (settings.docs || []).filter(x => x.id !== b.dataset.d)}; docMsg = ''; mergeEvs(); saveSettings(); return; }
+  if (act === 'mute') { if (muteOn()) { settings = {...settings, mute: null}; muteOpen = false; saveSettings(); syncNotifs(); } else { muteOpen = true; render(); } return; }
+  if (act === 'muteclose') { muteOpen = false; render(); return; }
+  if (act === 'muteset') { const m = +b.dataset.m; settings = {...settings, mute: {until: m === -1 ? -1 : Date.now() + m * MIN}}; muteOpen = false; saveSettings(); syncNotifs(); return; }
   if (act === 'stepok') { const M = moment(); if (M.R) { stepJump[M.R.x.id] = M.ci + 1; chime(1); tick(); } return; }
   if (act === 'impok') { settings = {...settings, imp: {...settings.imp, seen: true}}; saveSettings(); return; }
   if (act === 'impundo') { const i = settings.imp; if (i) for (const id of i.hide || []) delete stepJump[id]; settings = {...settings, imp: null}; saveSettings(); return; }
