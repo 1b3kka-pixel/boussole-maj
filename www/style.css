@@ -299,3 +299,7 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .pfocus #scr:has(.mfan.on){position:relative;z-index:20;opacity:1!important;filter:none!important;transform:none!important}
 /* Repousser à demain en un geste (16/12) */
 .tmw{border:0;background:rgba(255,255,255,.1);color:inherit;font:inherit;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;margin-right:8px;opacity:.85;flex:0 0 auto;cursor:pointer}
+/* Anti-clignotement Android (16/12) : sans flou ni zoom sur les blocs, seulement la transparence. */
+.pfocus #scr,.pfocus #main > section,.pfocus #main > details{transition:opacity .35s ease!important}
+.pfocus #scr:not(.infocus),.pfocus #main > section:not(.infocus),.pfocus #main > details:not(.infocus){opacity:.3;filter:none!important;transform:none!important}
+.scr .impb,.muteb{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
