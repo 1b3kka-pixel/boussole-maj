@@ -39,6 +39,13 @@ let restored = false;
 const saveTasks = () => { LS.set('bs_tasks', tasks); backup(); };
 function put(t){ tasks[t.id] = t; saveTasks(); render(); }
 function del(id){ delete tasks[id]; saveTasks(); render(); }
+/* ---------- mode silencieux : aucune notification, ni son, ni lumière ---------- */
+const muteOn = () => { const m = settings.mute; return !!m && (m.until === -1 || Date.now() < m.until); };
+let muteOpen = false;
+const BELL = '<path d="M6 13.5h12l-1.5-2V9a4.5 4.5 0 0 0-9 0v2.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 16.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
+  return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
+  <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const all = () => Object.values(tasks);
@@ -57,7 +64,7 @@ function wkKey(d = new Date()){ const t = new Date(d); t.setHours(0, 0, 0, 0); t
 const SCHOOL = (window.PERSO && PERSO.school) || {};
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
   if (wd > 5) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
-const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}}]; // les jours en entreprise seulement, sans rien demander
+const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // les jours en entreprise seulement, sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
 function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
 function rState(id){ const r = settings.rday; return r && r.day === today() ? r[id] || null : null; }
@@ -114,7 +121,7 @@ function planTarget(p){ const b = sched(p), N = Date.now(), i = b.findIndex(x =>
 function evTarget(){ const l = allEvs().filter(x => sameDay(+x.s)), N = Date.now(), i = l.findIndex(x => +x.s <= N && N < +x.e), c = l[i];
   if (c) { const nx = l.find(x => +x.s >= +c.e); return {key: 'ev:' + (+c.s) + ':run', plan: 1, ev: 1, kind: 'run', title: c.title, dur: (c.e - c.s) / 60000, acc: 0, runAt: +c.s, sub: nx ? `ensuite « ${nx.title} » à ${hm(nx.s)}` : 'dernier rendez-vous de la journée'}; }
   const j = l.findIndex(x => +x.s > N); if (j < 0) return null; const nx = l[j], ds = +dayBounds().s, from = Math.max(j > 0 ? +l[j - 1].e : (ds < N ? ds : N - 3600000), N - 12 * 3600000);
-  return {key: 'ev:' + (+nx.s) + ':wait', plan: 1, ev: 1, kind: 'wait', title: nx.title, dur: Math.max(1, (nx.s - from) / 60000), acc: 0, runAt: +nx.s - Math.max(60000, nx.s - from), sub: `avant « ${nx.title} », à ${hm(nx.s)}`}; }
+  return {key: 'ev:' + (+nx.s) + ':wait', plan: 1, ev: 1, kind: 'wait', x: nx, title: nx.title, dur: Math.max(1, (nx.s - from) / 60000), acc: 0, runAt: +nx.s - Math.max(60000, nx.s - from), sub: `avant « ${nx.title} », à ${hm(nx.s)}`}; }
 function setPlan(pl){ settings = {...settings, plan: pl}; saveSettings(); }
 function target(){ const a = active(); if (a) return {key: a.id, title: a.title, ctx: a.ctx, dur: a.dur || a.est || 15, acc: a.acc, runAt: a.runAt}; const p = planOn(); if (p) { const pt = planTarget(p); if (pt) return pt; } return evTarget(); }
 function pauseOthers(id){ for (const t of all()) if (t.status === 'doing' && t.id !== id) tasks[t.id] = {...t, status: 'todo', acc: elapsed(t), runAt: null}; }
@@ -140,6 +147,13 @@ function prepFor(x){ const p = (settings.prep || {})[x.id]; if (!p || !p.sortie 
   let at = dep - et.reduce((a, e) => a + e.m, 0) * MIN;
   const steps = et.map((e, i) => { const o = {n: e.n, m: e.m, c: URG_BG[urgI(i, et.length)], s: at, e: at + e.m * MIN}; at = o.e; return o; });
   return {x, p, lv, dep, start: steps[0].s, steps, objs: p.affaires && p.affaires.length ? p.affaires : ['Clés', 'Téléphone']}; }
+// Règle de Boussole : on n'affiche jamais l'événement lui-même, seulement ce qu'il faut faire AVANT, pour y arriver.
+function avantOf(x){ if (!x) return null; const N = Date.now();
+  if (x.rid) { const r = ROUT.find(z => z.id === x.rid); return r && r.avant ? {n: r.avant, s: +x.s - (r.am || 15) * MIN, e: +x.s, k: 'rout'} : null; }
+  const p = (settings.prep || {})[x.id]; if (!p) return null;
+  const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep};
+  if (p.sortie || !p.avant) return null;
+  const m = Math.max(5, Math.min(120, p.am || 15)); return {n: p.avant, s: +x.s - m * MIN, e: +x.s, k: 'av'}; }
 function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < Math.min(r.dep + 5 * MIN, +x.s)) return r; } return null; }
 function prepSignals(r){ const out = []; for (let t = r.start; t < r.dep - 2 * MIN; t += 5 * MIN) out.push(t); out.push(r.dep); return out; }
 const stepAt = (r, t) => r.steps.find(s => t >= s.s && t < s.e) || r.steps[r.steps.length - 1];
@@ -156,7 +170,7 @@ function drawDepart(r){ const N = Date.now(), tot = r.dep - r.start, H = 440, go
   const ob = $('#dobj'), k = r.objs.join('|'); if (ob.dataset.k !== k) { ob.innerHTML = objsHtml(r); ob.dataset.k = k; }
   ob.style.opacity = gone || c === r.steps[r.steps.length - 1] ? 1 : .5; }
 let lastSigAt = 0, ovT = null;
-function depSignal(r){ const N = Date.now(), sig = prepSignals(r).filter(t => t <= N && N - t < 60e3).pop(); if (!sig || sig === lastSigAt) return;
+function depSignal(r){ if (muteOn()) return; const N = Date.now(), sig = prepSignals(r).filter(t => t <= N && N - t < 60e3).pop(); if (!sig || sig === lastSigAt) return;
   lastSigAt = sig; const ov = $('#dov'); if (!ov) return; const end = sig >= r.dep, st = stepAt(r, sig), lastStep = st === r.steps[r.steps.length - 1];
   ov.style.background = end ? 'var(--tim)' : st.c;
   ov.innerHTML = end ? `<div class="w">Pars</div><div class="objs big">${objsHtml(r)}</div>` : `<div class="s">${st.s === sig ? 'Maintenant' : 'Toujours'}</div><div class="w">${esc(st.n)}</div><div class="s">départ dans ${fmtD(Math.round((r.dep - sig) / MIN))}</div>${lastStep ? `<div class="objs big">${objsHtml(r)}</div>` : ''}`;
@@ -164,7 +178,7 @@ function depSignal(r){ const N = Date.now(), sig = prepSignals(r).filter(t => t 
   chime(end ? 3 : 2); if (BS.blink) BS.blink().catch(() => {}); }
 
 /* ---------- notifications (même app fermée) ---------- */
-const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'Dans 15 minutes, c’est l’heure de ta routine du soir.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
+const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
 function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
@@ -180,12 +194,13 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   for (const t of fondTasks()) if (t.status === 'todo') for (const x of (t.slots || [])) { add(x.s - 5 * 60e3, MSG.fond5); add(x.s, MSG.fond); }
   const a = active();
   if (a && a.runAt) { const end = a.runAt + (a.dur || a.est || 15) * 60e3 - (a.acc || 0); if ((a.dur || a.est || 15) >= 25) add(end - MARGE * 60e3, MSG.marge); if ((a.dur || a.est || 15) >= 10) add(end - 5 * 60e3, MSG.five); add(end, MSG.end); }
-  for (const x of allEvs()) { if (prepIds.has(x.id)) continue; add(+x.s - MARGE * 60e3, x.rid ? MSG.rout15 : MSG.ev15); add(+x.s - 5 * 60e3, x.rid ? MSG.rout : MSG.ev); }
+  for (const x of allEvs()) { if (prepIds.has(x.id)) continue; const v = !x.rid && avantOf(x); if (v && v.k === 'av' && v.s < +x.s - MARGE * 60e3 - 2 * 60e3) add(v.s, MSG.avant); add(+x.s - MARGE * 60e3, x.rid ? MSG.rout15 : MSG.ev15); add(+x.s - 5 * 60e3, x.rid ? MSG.rout : MSG.ev); }
   for (let d = 1; d <= 2; d++) { const day = new Date(N + d * 864e5); for (const r of routs(day)) { const [h, m] = r.at.split(':').map(Number); day.setHours(h, m || 0, 0, 0); add(+day - MARGE * 60e3, MSG.rout15); add(+day - 5 * 60e3, MSG.rout); } }
   for (const x of (evs || []).filter(x => !x.allDay && !hidEv(x) && !sameDay(+x.s) && !prepIds.has(x.id))) { add(+x.s - MARGE * 60e3, MSG.ev15); add(+x.s - 5 * 60e3, MSG.ev); }
   list.sort((p, q) => p.at - q.at);
   const out = []; for (const x of list) { const l = out[out.length - 1]; if (l && x.at - l.at < 60e3) { if ((l.body === MSG.end && x.body === MSG.start) || (l.body === MSG.start && x.body === MSG.end)) l.body = 'Temps écoulé : c’est le moment de passer à la suite.'; continue; } out.push(x); }
-  BS.scheduleAll(out.slice(0, 60)).catch(() => {});
+  const mu = settings.mute, keep = !muteOn() ? out : mu.until === -1 ? [] : out.filter(x => x.at >= mu.until);
+  BS.scheduleAll(keep.slice(0, 60)).catch(() => {});
 }, 800); }
 
 /* ---------- minuteur ---------- */
@@ -205,7 +220,7 @@ function timerHtml(T){ const run = !!T.runAt;
   </div></section>`; }
 let lastKey = null, prevLeft = 0, ac = null;
 document.addEventListener('pointerdown', () => { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }, {capture: true});
-function chime(n){ if (!ac) return; try { const t0 = ac.currentTime; [660, 880, 990].slice(0, n).forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), s = t0 + i * .35; o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.16, s + .02); g.gain.exponentialRampToValueAtTime(.001, s + 1.3); o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 1.4); }); } catch (e) {} }
+function chime(n){ if (!ac || muteOn()) return; try { const t0 = ac.currentTime; [660, 880, 990].slice(0, n).forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), s = t0 + i * .35; o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.16, s + .02); g.gain.exponentialRampToValueAtTime(.001, s + 1.3); o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 1.4); }); } catch (e) {} }
 const HATCH = '<defs><pattern id="hz" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#f4dea6"/><rect width="4" height="8" fill="#ebc777"/></pattern></defs>';
 const MIN = 60000;
 function drawRoute(T, el, dur, left){
@@ -342,15 +357,15 @@ function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due
       let best = null, bv = -1; for (const [a, b] of FOND_WIN[md]) { const e0 = Math.min(dayAt(d, b), lim); for (let s = Math.max(dayAt(d, a), from); s + dur <= e0; s += 30 * MIN) if (free(s, s + dur)) { const v = nrgSpan(s, s + dur) - (s - dayAt(d, a)) / 864e5 * .05; if (v > bv + .02) { bv = v; best = {s, e: s + dur}; } } }
       if (best) return best; }
     return null; };
-  for (const t of L) { const st = stepsOf(t), lim = Math.min(t.due || N + 7 * 864e5, N + 9 * 864e5) - 30 * MIN, old = Array.isArray(t.slots) ? t.slots : [], out = []; let prev = N;
+  for (const t of L) { const st = stepsOf(t), lim = Math.min(t.due || N + 7 * 864e5, N + 9 * 864e5) - 30 * MIN, old = Array.isArray(t.slots) ? t.slots : [], out = []; let prev = t.after > N ? t.after : N;
     st.forEach((x, i) => { const o = old[i], dur = x.m * MIN;
-      let sl = o && o.n === x.n && o.e - o.s === dur && (o.e <= N || o.s <= N || (o.s >= prev && o.e <= lim && free(o.s, o.e))) ? o : null;
+      let sl = o && o.n === x.n && o.e - o.s === dur && !(t.after > N && o.s < t.after) && (o.e <= N || o.s <= N || (o.s >= prev && o.e <= lim && free(o.s, o.e))) ? o : null;
       if (!sl) { let pref = prev; if (i === st.length - 1 && t.due) { const d = new Date(t.due - 2 * 864e5); d.setHours(0, 0, 0, 0); pref = Math.max(prev, +d); }
         const f = find(pref, dur, lim) || (pref > prev ? find(prev, dur, lim) : null); sl = f ? {n: x.n, ...f} : null; }
       if (sl) { out.push(sl); if (sl.e > N) busy.push([sl.s, sl.e]); prev = Math.max(prev, sl.e); } });
     if (JSON.stringify(out) !== JSON.stringify(old)) { const nt = {...t, slots: out}; delete nt.slot; tasks[t.id] = nt; ch = true; } }
   if (ch) { saveTasks(); syncNotifs(); } }
-function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id)) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
+function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id) || t.after > N) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
 function evOfTask(t){ const N = Date.now(), L = (evs || []).filter(x => +x.e > N);
   if (t.src && t.src.startsWith('bday:')) { const e = L.find(x => x.id === t.src.slice(5)); if (e) return e; }
   if (t.src && t.src.startsWith('life:')) { const k = t.src.slice(5), e = L.filter(x => x.id && k.startsWith(String(x.id))).sort((a, b) => String(b.id).length - String(a.id).length)[0]; if (e) return e; }
@@ -382,11 +397,13 @@ function moment(){
       btn: T.plan ? {label: 'Fait', act: 'pdone', t: T.tid} : {label: 'J’ai fini', act: 'finish'}, more: T.plan ? [] : [[run ? 'Pause' : 'Reprendre', run ? 'pause' : 'resume'], ['Plus tard', 'later']], id: T.key}; }
   if (douxOn()) { const hot = todo().filter(t => t.status === 'todo' && qOf(t) === 0 && !skip.includes(t.id))[0] || null;
     return {kind: 'libre', bg: '#cfc8f3', fg: '#4a3a9a', big: 'Repose-toi.', sub: hot ? 'Une seule chose compte vraiment, quand tu peux.' : 'Rien d’urgent. Boussole s’occupe du reste.', pick: hot}; }
-  const eN = nrgAt(N), fit = t => t.tete == null ? .5 : (t.tete ? eN : 1 - eN), cand = planOn() ? [] : todo().filter(t => t.status === 'todo' && !skip.includes(t.id)).sort((a, b) => qOf(a) - qOf(b) || fit(b) - fit(a)), pick = cand[0] || null;
+  const eN = nrgAt(N), fit = t => t.tete == null ? .5 : (t.tete ? eN : 1 - eN), cand = planOn() ? [] : todo().filter(t => t.status === 'todo' && !skip.includes(t.id) && !(t.after > N)).sort((a, b) => qOf(a) - qOf(b) || fit(b) - fit(a)), pick = cand[0] || null;
   const F = fondNow();
   if (F && !(T && T.dur * MIN - elapsed(T) <= MARGE * MIN)) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: F.sl.n + '.', sub: 'Ton créneau réservé, au calme.', from: F.sl.s, to: F.sl.e, goal: 'fin du créneau', pick: F.t};
-  if (T) { const left = T.dur * MIN - elapsed(T), to = Math.round((N + left) / MIN) * MIN, prep = left <= MARGE * MIN;
-    return {kind: 'libre', bg: prep ? PAL.prep[0] : PAL.libre[0], fg: prep ? PAL.prep[1] : PAL.libre[1], big: prep ? 'Prépare-toi.' : 'Un moment pour toi.', sub: `${shortT(T)} à ${hmw(to)}.`, from: to - T.dur * MIN, to, goal: 'ça commence', pick: prep ? null : pick}; }
+  if (T) { const left = T.dur * MIN - elapsed(T), to = Math.round((N + left) / MIN) * MIN, A = avantOf(T.x);
+    if (A && N >= A.s) return {kind: 'libre', bg: PAL.prep[0], fg: PAL.prep[1], big: A.n + '.', sub: `Pour ${shortT(T).toLowerCase()}, à ${hmw(to)}.`, from: A.s, to, goal: 'ça commence', pick: null};
+    if (A) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: `Ensuite : ${A.n.replace(/^./, c => c.toLowerCase())}, à ${hmw(A.s)}.`, from: Math.max(to - T.dur * MIN, A.s - 3 * 3600e3), to: A.s, goal: 'tu t’y mets', pick};
+    return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: pick ? 'Une tâche t’attend, si tu veux.' : 'Rien à préparer pour la suite.', from: to - T.dur * MIN, to, goal: 'ça commence', pick}; }
   const W = workNow();
   if (W) { const lunch = W.label === 'Pause déjeuner'; return {kind: 'libre', bg: lunch ? PAL.rien[0] : PAL.libre[0], fg: lunch ? PAL.rien[1] : PAL.libre[1], big: W.label + '.', sub: lunch ? `Tu reprends à ${hmw(W.e)}.` : pick ? 'Une tâche t’attend, si tu veux.' : `Jusqu’à ${hmw(W.e)}.`, from: W.s, to: W.e, goal: W.goal, pick: lunch ? null : pick}; }
   return {kind: 'libre', bg: PAL.rien[0], fg: PAL.rien[1], big: pick ? 'Un moment pour toi.' : 'Rien de prévu.', sub: nextDayTxt() || (pick ? 'Une tâche t’attend, si tu veux.' : 'Profite.'), pick}; }
@@ -416,14 +433,17 @@ function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && 
   ov.animate(open ? [{backgroundColor: 'rgba(2,4,10,0)', backdropFilter: 'blur(0px)'}, {backgroundColor: 'rgba(2,4,10,.84)', backdropFilter: 'blur(10px)'}] : [{opacity: 1}, {opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
   for (const k of kids) k.animate(open ? [{opacity: 0}, {opacity: 0, offset: .45}, {opacity: 1}] : [{opacity: 1}, {opacity: 0, offset: .4}, {opacity: 0}], {duration: D, easing: 'ease-out', fill: 'both'});
   a.onfinish = () => { dayAnim = false; if (!open) { dayFocus = null; render(); } else { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); for (const k of kids) k.getAnimations().forEach(x => x.cancel()); } }; }
+function evsOn(A, Z){ const out = (evs || []).filter(x => !x.allDay && !hidEv(x) && +x.s < Z && +x.e > A), d = new Date(A + 12 * 3600e3);
+  for (const r of routs(d)) { const [h, m] = r.at.split(':').map(Number), s = new Date(A); s.setHours(h, m || 0, 0, 0); if (+s >= A && +s < Z && !(sameDay(+s) && rState(r.id) === 'skip')) out.push({title: r.title, s, e: new Date(+s + r.dur * 60000), rid: r.id}); }
+  return out; }
 function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +a, Z = A + 864e5, inD = x => x >= A && x < Z, out = [];
-  for (const x of allEvs ? allEvs().filter(x => +x.s < Z && +x.e > A) : []) out.push({at: x.allDay ? A : +x.s, t: x.allDay ? 'Toute la journée' : hmw(x.s), n: x.title, k: x.rid ? 'rout' : 'rdv'});
+  for (const x of evsOn(A, Z)) { const v = avantOf(x); if (v && inD(v.s)) out.push({at: v.s, t: hmw(v.s), n: v.n, k: v.k === 'rout' ? 'rout' : 'rdv'}); }
   for (const t of all().filter(t => t.status !== 'done')) {
     for (const sl of (t.slots || [])) if (inD(sl.s)) out.push({at: sl.s, t: `${hmw(sl.s)} – ${hmw(sl.e)}`, n: t.title, k: 'fond'});
     if (t.msg && t.sendAt && inD(t.sendAt)) out.push({at: t.sendAt, t: hmw(t.sendAt), n: t.title, k: 'msg'});
     else if (t.msg && !t.sendAt && inD(+msgDay(t)) && !sameDay(Date.now()) ) out.push({at: A + 1, t: 'Dans la journée', n: t.title, k: 'msg'});
     else if (t.due && inD(t.due) && !t.fond && !t.msg) out.push({at: t.due, t: 'Échéance', n: t.title, k: 'due'});
-    else if (sameDay(A + 12 * 3600e3) && !t.fond && !t.msg && qOf(t) === 0) out.push({at: A + 2, t: 'Aujourd’hui', n: t.title, k: 'hot'});
+    else if (sameDay(A + 12 * 3600e3) && !(t.after > Date.now()) && !t.fond && !t.msg && qOf(t) === 0) out.push({at: A + 2, t: 'Aujourd’hui', n: t.title, k: 'hot'});
     if (t.msg && !t.sendAt && sameDay(A + 12 * 3600e3) && inD(+msgDay(t))) out.push({at: A + 1, t: 'Aujourd’hui', n: t.title, k: 'msg'}); }
   return out.sort((p, q) => p.at - q.at); }
 function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch (e) { return false; } }
@@ -451,7 +471,7 @@ function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12,
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
   return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
-function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span>${impHtml()}</div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
+function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
   const T = Math.max(1, M.to - M.from), p = Math.min(1, Math.max(0, (N - M.from) / T)); let segs, labs = '';
@@ -464,7 +484,7 @@ function pathHtml(M){ const N = Date.now();
 function btnHtml(M){ let h = '';
   if (M.btn) h += `<button class="go" data-act="${M.btn.act}"${M.btn.t ? ` data-t="${esc(M.btn.t)}"` : ''}>${esc(M.btn.label)}</button>`;
   else if (M.pick) h += `<button class="go" data-act="start">Commencer : ${esc(shortT(M.pick))}</button>`;
-  const more = M.more || (M.pick ? [['Pas maintenant', 'skip']] : []);
+  const more = M.more || (M.pick ? [['Pas maintenant', 'skip'], ['Demain', 'tomorrow']] : []);
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
@@ -479,8 +499,8 @@ function chipsHtml(o){
   EST.map(m => `<button class="chip ${o.est === m ? 'on' : ''}" data-act="set" data-f="est" data-v="${m}">${fmtD(m)}</button>`).join('') +
   `<span class="sep"></span><button class="chip imp ${o.imp ? 'on' : ''}" data-act="set" data-f="imp">Important</button><button class="chip urg ${o.urg ? 'on' : ''}" data-act="set" data-f="urg">Urgent</button>`; }
 function rowHtml(t, done){ const o = openId === t.id;
-  return `<div data-id="${t.id}" class="pr" style="--q:transparent"><div class="row">${!done && qOf(t) === 0 ? '<i class="dot hot" title="Urgent et important"></i>' : ''}<button class="ttl" data-act="open">${esc(t.title)}${!done && t.msg && t.sendAt && t.sendAt > Date.now() ? `<small class="sl">Envoi programmé : ${slotDay(t.sendAt)} ${hmw(t.sendAt)}</small>` : ''}${!done && t.fond && t.slots ? t.slots.filter(x => x.e > Date.now()).map(x => `<small class="sl">Créneau réservé : ${slotTxt(x)}</small>`).join('') : ''}</button>
-  ${done ? `<button class="ib" data-act="undo" aria-label="Remettre à faire">${IC.undo}</button>` : `<button class="ck" data-act="done" aria-label="Fait"></button>`}</div>
+  return `<div data-id="${t.id}" class="pr" style="--q:transparent"><div class="row">${!done && qOf(t) === 0 ? '<i class="dot hot" title="Urgent et important"></i>' : ''}<button class="ttl" data-act="open">${esc(t.title)}${!done && t.after > Date.now() ? '<small class="sl">Reporté à demain</small>' : ''}${!done && t.msg && t.sendAt && t.sendAt > Date.now() ? `<small class="sl">Envoi programmé : ${slotDay(t.sendAt)} ${hmw(t.sendAt)}</small>` : ''}${!done && t.fond && t.slots ? t.slots.filter(x => x.e > Date.now()).map(x => `<small class="sl">Créneau réservé : ${slotTxt(x)}</small>`).join('') : ''}</button>
+  ${done ? `<button class="ib" data-act="undo" aria-label="Remettre à faire">${IC.undo}</button>` : `${t.after > Date.now() ? '' : '<button class="tmw" data-act="tomorrow">Demain</button>'}<button class="ck" data-act="done" aria-label="Fait"></button>`}</div>
   ${o ? `<div class="edit">${t.why ? `<p class="mut" style="font-size:13px;margin:0 0 4px">${esc(t.why)}</p>` : ''}${t.msg ? `<p class="mut" style="font-size:13.5px;margin:6px 0">« ${esc(t.msg)} »</p>${waBtn(t.msg, 'lnk')}${done ? '' : `<div class="sched"><span>Programmer l’envoi ${sendDay(t)} à</span><input class="hh" data-schedin="${t.id}" inputmode="numeric" placeholder="ex. 16:52" value="${esc(schedDraft[t.id] != null ? schedDraft[t.id] : t.sendAt ? hm(t.sendAt) : '')}" maxlength="6"><button class="chip on" data-act="sched">OK</button></div>${schedErr[t.id] ? `<p class="warn" style="font-size:13px;margin:0 0 6px">${esc(schedErr[t.id])}</p>` : ''}${t.sendAt ? '<button class="lnk" data-act="unsched">Annuler l’envoi programmé</button>' : ''}`}` : ''}${done ? '' : '<button class="lnk" data-act="start">Commencer</button>'}<button class="del" data-act="del">Supprimer</button></div>` : ''}</div>`; }
 function renderList(){
   const list = todo();
@@ -551,6 +571,9 @@ document.addEventListener('click', e => {
   if (act === 'gmailoff') { settings = {...settings, gmail: false, infos: [], mailKey: null}; mailState = 'off'; saveSettings(); return; }
   if (act === 'infovu') { settings = {...settings, infos: (settings.infos || []).map(x => x.id === b.dataset.i ? {...x, seen: true} : x)}; saveSettings(); return; }
   if (act === 'docrm') { settings = {...settings, docs: (settings.docs || []).filter(x => x.id !== b.dataset.d)}; docMsg = ''; mergeEvs(); saveSettings(); return; }
+  if (act === 'mute') { if (muteOn()) { settings = {...settings, mute: null}; muteOpen = false; saveSettings(); syncNotifs(); } else { muteOpen = true; render(); } return; }
+  if (act === 'muteclose') { muteOpen = false; render(); return; }
+  if (act === 'muteset') { const m = +b.dataset.m; settings = {...settings, mute: {until: m === -1 ? -1 : Date.now() + m * MIN}}; muteOpen = false; saveSettings(); syncNotifs(); return; }
   if (act === 'stepok') { const M = moment(); if (M.R) { stepJump[M.R.x.id] = M.ci + 1; chime(1); tick(); } return; }
   if (act === 'impok') { settings = {...settings, imp: {...settings.imp, seen: true}}; saveSettings(); return; }
   if (act === 'impundo') { const i = settings.imp; if (i) for (const id of i.hide || []) delete stepJump[id]; settings = {...settings, imp: null}; saveSettings(); return; }
@@ -583,6 +606,9 @@ document.addEventListener('click', e => {
   if (act === 'resume' && a) { put({...a, runAt: Date.now()}); return; }
   if (act === 'plus5' && a) { put({...a, dur: (a.dur || a.est || 15) + 5}); return; }
   if (act === 'finish' && a) { const el = elapsed(a); nrgLog(Date.now() - el, Math.min(1, (a.est || 15) * 60000 / Math.max(60000, el))); put({...a, status: 'done', acc: el, runAt: null, real: Math.max(1, Math.round(el / 60000)), doneAt: Date.now()}); return; }
+  if (act === 'tomorrow' && t) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0); const nt = {...t, after: +d, status: 'todo', runAt: null};
+    if (nt.due && nt.due < +d + 864e5 && (!nt.fond || nt.due < Date.now())) nt.due = Math.max(nt.due + 864e5, +d + 18 * 3600e3); if (nt.slots) nt.slots = nt.slots.filter(x => x.e <= Date.now()); if (nt.sendAt && nt.sendAt < +d) nt.sendAt += 864e5;
+    skip = skip.filter(i => i !== t.id); put(nt); planFond(); syncNotifs(); return; }
   if (act === 'later' && a) { put({...a, status: 'todo', acc: elapsed(a), runAt: null, dur: null}); return; }
   if (!t) return;
   if (act === 'start') { pauseOthers(t.id); window.scrollTo({top: 0, behavior: 'smooth'}); put({...t, status: 'doing', dur: t.est || 15, runAt: Date.now(), acc: t.acc || 0}); return; }
@@ -820,7 +846,7 @@ setInterval(() => { if (!document.hidden) loadGTasks(); }, 15 * 60e3);
 let prepBusy = false;
 async function prepAsk(){
   if (!AI() || prepBusy || !evs) return;
-  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
+  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = 'a2|' + evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
   if (settings.prepKey === key) return;
   if (!evl.length) { settings = {...settings, prep: {}, prepKey: key}; LS.set('bs_settings', settings); return; }
   const prompt = `Tu aides une personne qui vit à ${PRF.ville}, a du mal à sentir le temps qui passe et arrive souvent en retard. Nous sommes le ${n.toLocaleString('fr-FR')}. Elle alterne des semaines d'école (${PRF.ecole}) et des semaines de travail au bureau (${PRF.bureau}).
@@ -832,13 +858,15 @@ Pour chaque rendez-vous, décide :
 - etapes : les étapes avant de partir, dans l'ordre, avec une durée réaliste et généreuse en minutes (m). Le matin, par défaut : « La douche » 15, « Les cheveux » 15, « T'habiller » 10, « Prendre tes affaires » 5. Plus tard dans la journée : « Te changer » 10, « Prendre tes affaires » 5. Adapte au rendez-vous (sport : « Préparer ton sac »). La dernière étape est toujours « Prendre tes affaires » (5). Noms courts, tutoiement.
 - affaires : 2 à 5 objets courts avec une majuscule : toujours « Clés » et « Téléphone », plus ce que le rendez-vous demande (médecin : « Carte Vitale », « Ordonnance » ; école : « Ordinateur », « Chargeur » ; sport : « Affaires de sport » ; train ou avion : « Billet », « Pièce d'identité »). Rien d'inventé pour un brunch, un restaurant ou un café.
 - veille : UNIQUEMENT si un objet inhabituel est nécessaire, une phrase pour la veille au soir qui lui dit de le poser à côté de ses clés, par exemple « Pour demain : pose ta carte Vitale et ton ordonnance à côté de tes clés. » Sinon null. Jamais de date ni d'heure.
+- avant : ce qu'elle doit faire AVANT, POUR ce rendez-vous, en quelques mots, verbe à l'infinitif, tutoiement implicite (Boussole n'affiche jamais le rendez-vous lui-même, seulement ce qui y mène). Si sortie est true : le nom de toute la préparation, par exemple « Te préparer pour le dîner » ou « Te préparer pour le médecin ». Si sortie est false : une seule action courte et utile juste avant (réunion : « Relire tes notes pour le point hebdo » ; appel : « Préparer tes questions » ; visio : « Ouvrir le lien et brancher tes écouteurs »), ou null s'il n'y a vraiment rien à préparer. Ne propose pas de préparer une présentation, un rendu ou un examen : c'est géré ailleurs.
+- am : si sortie est false et avant n'est pas null, combien de minutes avant le début il faut s'y mettre (5 à 60).
 Si sortie est false : etapes [], affaires [], veille null.
-Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null}]`;
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null,"avant":"Te préparer pour le dîner","am":null}]`;
   prepBusy = true;
   try { const arr = await BS.askJson(settings.key, prompt), prep = {};
     for (const y of Array.isArray(arr) ? arr : []) { if (!y || !evl.some(x => x.id === y.id)) continue;
       const et = (Array.isArray(y.etapes) ? y.etapes : []).map(e => ({n: String(e && e.n || '').trim().slice(0, 40), m: Math.max(3, Math.min(60, Math.round(+(e && e.m) || 10)))})).filter(e => e.n).slice(0, 6);
-      prep[y.id] = {sortie: !!y.sortie, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null}; }
+      prep[y.id] = {sortie: !!y.sortie, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null, avant: y.avant ? String(y.avant).trim().replace(/[.]$/, '').slice(0, 60) : null, am: Math.round(+y.am || 0) || null}; }
     settings = {...settings, prep, prepKey: key}; LS.set('bs_settings', settings); backup(); render(); }
   catch (e) { const c = BS.claudeErr(e); if (c !== 'offline') { aiMsg = errTxt(c); render(); } }
   prepBusy = false; }

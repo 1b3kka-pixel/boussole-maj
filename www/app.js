@@ -357,15 +357,15 @@ function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due
       let best = null, bv = -1; for (const [a, b] of FOND_WIN[md]) { const e0 = Math.min(dayAt(d, b), lim); for (let s = Math.max(dayAt(d, a), from); s + dur <= e0; s += 30 * MIN) if (free(s, s + dur)) { const v = nrgSpan(s, s + dur) - (s - dayAt(d, a)) / 864e5 * .05; if (v > bv + .02) { bv = v; best = {s, e: s + dur}; } } }
       if (best) return best; }
     return null; };
-  for (const t of L) { const st = stepsOf(t), lim = Math.min(t.due || N + 7 * 864e5, N + 9 * 864e5) - 30 * MIN, old = Array.isArray(t.slots) ? t.slots : [], out = []; let prev = N;
+  for (const t of L) { const st = stepsOf(t), lim = Math.min(t.due || N + 7 * 864e5, N + 9 * 864e5) - 30 * MIN, old = Array.isArray(t.slots) ? t.slots : [], out = []; let prev = t.after > N ? t.after : N;
     st.forEach((x, i) => { const o = old[i], dur = x.m * MIN;
-      let sl = o && o.n === x.n && o.e - o.s === dur && (o.e <= N || o.s <= N || (o.s >= prev && o.e <= lim && free(o.s, o.e))) ? o : null;
+      let sl = o && o.n === x.n && o.e - o.s === dur && !(t.after > N && o.s < t.after) && (o.e <= N || o.s <= N || (o.s >= prev && o.e <= lim && free(o.s, o.e))) ? o : null;
       if (!sl) { let pref = prev; if (i === st.length - 1 && t.due) { const d = new Date(t.due - 2 * 864e5); d.setHours(0, 0, 0, 0); pref = Math.max(prev, +d); }
         const f = find(pref, dur, lim) || (pref > prev ? find(prev, dur, lim) : null); sl = f ? {n: x.n, ...f} : null; }
       if (sl) { out.push(sl); if (sl.e > N) busy.push([sl.s, sl.e]); prev = Math.max(prev, sl.e); } });
     if (JSON.stringify(out) !== JSON.stringify(old)) { const nt = {...t, slots: out}; delete nt.slot; tasks[t.id] = nt; ch = true; } }
   if (ch) { saveTasks(); syncNotifs(); } }
-function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id)) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
+function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id) || t.after > N) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
 function evOfTask(t){ const N = Date.now(), L = (evs || []).filter(x => +x.e > N);
   if (t.src && t.src.startsWith('bday:')) { const e = L.find(x => x.id === t.src.slice(5)); if (e) return e; }
   if (t.src && t.src.startsWith('life:')) { const k = t.src.slice(5), e = L.filter(x => x.id && k.startsWith(String(x.id))).sort((a, b) => String(b.id).length - String(a.id).length)[0]; if (e) return e; }
@@ -397,7 +397,7 @@ function moment(){
       btn: T.plan ? {label: 'Fait', act: 'pdone', t: T.tid} : {label: 'J’ai fini', act: 'finish'}, more: T.plan ? [] : [[run ? 'Pause' : 'Reprendre', run ? 'pause' : 'resume'], ['Plus tard', 'later']], id: T.key}; }
   if (douxOn()) { const hot = todo().filter(t => t.status === 'todo' && qOf(t) === 0 && !skip.includes(t.id))[0] || null;
     return {kind: 'libre', bg: '#cfc8f3', fg: '#4a3a9a', big: 'Repose-toi.', sub: hot ? 'Une seule chose compte vraiment, quand tu peux.' : 'Rien d’urgent. Boussole s’occupe du reste.', pick: hot}; }
-  const eN = nrgAt(N), fit = t => t.tete == null ? .5 : (t.tete ? eN : 1 - eN), cand = planOn() ? [] : todo().filter(t => t.status === 'todo' && !skip.includes(t.id)).sort((a, b) => qOf(a) - qOf(b) || fit(b) - fit(a)), pick = cand[0] || null;
+  const eN = nrgAt(N), fit = t => t.tete == null ? .5 : (t.tete ? eN : 1 - eN), cand = planOn() ? [] : todo().filter(t => t.status === 'todo' && !skip.includes(t.id) && !(t.after > N)).sort((a, b) => qOf(a) - qOf(b) || fit(b) - fit(a)), pick = cand[0] || null;
   const F = fondNow();
   if (F && !(T && T.dur * MIN - elapsed(T) <= MARGE * MIN)) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: F.sl.n + '.', sub: 'Ton créneau réservé, au calme.', from: F.sl.s, to: F.sl.e, goal: 'fin du créneau', pick: F.t};
   if (T) { const left = T.dur * MIN - elapsed(T), to = Math.round((N + left) / MIN) * MIN, A = avantOf(T.x);
@@ -443,7 +443,7 @@ function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +
     if (t.msg && t.sendAt && inD(t.sendAt)) out.push({at: t.sendAt, t: hmw(t.sendAt), n: t.title, k: 'msg'});
     else if (t.msg && !t.sendAt && inD(+msgDay(t)) && !sameDay(Date.now()) ) out.push({at: A + 1, t: 'Dans la journée', n: t.title, k: 'msg'});
     else if (t.due && inD(t.due) && !t.fond && !t.msg) out.push({at: t.due, t: 'Échéance', n: t.title, k: 'due'});
-    else if (sameDay(A + 12 * 3600e3) && !t.fond && !t.msg && qOf(t) === 0) out.push({at: A + 2, t: 'Aujourd’hui', n: t.title, k: 'hot'});
+    else if (sameDay(A + 12 * 3600e3) && !(t.after > Date.now()) && !t.fond && !t.msg && qOf(t) === 0) out.push({at: A + 2, t: 'Aujourd’hui', n: t.title, k: 'hot'});
     if (t.msg && !t.sendAt && sameDay(A + 12 * 3600e3) && inD(+msgDay(t))) out.push({at: A + 1, t: 'Aujourd’hui', n: t.title, k: 'msg'}); }
   return out.sort((p, q) => p.at - q.at); }
 function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch (e) { return false; } }
@@ -484,7 +484,7 @@ function pathHtml(M){ const N = Date.now();
 function btnHtml(M){ let h = '';
   if (M.btn) h += `<button class="go" data-act="${M.btn.act}"${M.btn.t ? ` data-t="${esc(M.btn.t)}"` : ''}>${esc(M.btn.label)}</button>`;
   else if (M.pick) h += `<button class="go" data-act="start">Commencer : ${esc(shortT(M.pick))}</button>`;
-  const more = M.more || (M.pick ? [['Pas maintenant', 'skip']] : []);
+  const more = M.more || (M.pick ? [['Pas maintenant', 'skip'], ['Demain', 'tomorrow']] : []);
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
@@ -499,8 +499,8 @@ function chipsHtml(o){
   EST.map(m => `<button class="chip ${o.est === m ? 'on' : ''}" data-act="set" data-f="est" data-v="${m}">${fmtD(m)}</button>`).join('') +
   `<span class="sep"></span><button class="chip imp ${o.imp ? 'on' : ''}" data-act="set" data-f="imp">Important</button><button class="chip urg ${o.urg ? 'on' : ''}" data-act="set" data-f="urg">Urgent</button>`; }
 function rowHtml(t, done){ const o = openId === t.id;
-  return `<div data-id="${t.id}" class="pr" style="--q:transparent"><div class="row">${!done && qOf(t) === 0 ? '<i class="dot hot" title="Urgent et important"></i>' : ''}<button class="ttl" data-act="open">${esc(t.title)}${!done && t.msg && t.sendAt && t.sendAt > Date.now() ? `<small class="sl">Envoi programmé : ${slotDay(t.sendAt)} ${hmw(t.sendAt)}</small>` : ''}${!done && t.fond && t.slots ? t.slots.filter(x => x.e > Date.now()).map(x => `<small class="sl">Créneau réservé : ${slotTxt(x)}</small>`).join('') : ''}</button>
-  ${done ? `<button class="ib" data-act="undo" aria-label="Remettre à faire">${IC.undo}</button>` : `<button class="ck" data-act="done" aria-label="Fait"></button>`}</div>
+  return `<div data-id="${t.id}" class="pr" style="--q:transparent"><div class="row">${!done && qOf(t) === 0 ? '<i class="dot hot" title="Urgent et important"></i>' : ''}<button class="ttl" data-act="open">${esc(t.title)}${!done && t.after > Date.now() ? '<small class="sl">Reporté à demain</small>' : ''}${!done && t.msg && t.sendAt && t.sendAt > Date.now() ? `<small class="sl">Envoi programmé : ${slotDay(t.sendAt)} ${hmw(t.sendAt)}</small>` : ''}${!done && t.fond && t.slots ? t.slots.filter(x => x.e > Date.now()).map(x => `<small class="sl">Créneau réservé : ${slotTxt(x)}</small>`).join('') : ''}</button>
+  ${done ? `<button class="ib" data-act="undo" aria-label="Remettre à faire">${IC.undo}</button>` : `${t.after > Date.now() ? '' : '<button class="tmw" data-act="tomorrow">Demain</button>'}<button class="ck" data-act="done" aria-label="Fait"></button>`}</div>
   ${o ? `<div class="edit">${t.why ? `<p class="mut" style="font-size:13px;margin:0 0 4px">${esc(t.why)}</p>` : ''}${t.msg ? `<p class="mut" style="font-size:13.5px;margin:6px 0">« ${esc(t.msg)} »</p>${waBtn(t.msg, 'lnk')}${done ? '' : `<div class="sched"><span>Programmer l’envoi ${sendDay(t)} à</span><input class="hh" data-schedin="${t.id}" inputmode="numeric" placeholder="ex. 16:52" value="${esc(schedDraft[t.id] != null ? schedDraft[t.id] : t.sendAt ? hm(t.sendAt) : '')}" maxlength="6"><button class="chip on" data-act="sched">OK</button></div>${schedErr[t.id] ? `<p class="warn" style="font-size:13px;margin:0 0 6px">${esc(schedErr[t.id])}</p>` : ''}${t.sendAt ? '<button class="lnk" data-act="unsched">Annuler l’envoi programmé</button>' : ''}`}` : ''}${done ? '' : '<button class="lnk" data-act="start">Commencer</button>'}<button class="del" data-act="del">Supprimer</button></div>` : ''}</div>`; }
 function renderList(){
   const list = todo();
@@ -606,6 +606,9 @@ document.addEventListener('click', e => {
   if (act === 'resume' && a) { put({...a, runAt: Date.now()}); return; }
   if (act === 'plus5' && a) { put({...a, dur: (a.dur || a.est || 15) + 5}); return; }
   if (act === 'finish' && a) { const el = elapsed(a); nrgLog(Date.now() - el, Math.min(1, (a.est || 15) * 60000 / Math.max(60000, el))); put({...a, status: 'done', acc: el, runAt: null, real: Math.max(1, Math.round(el / 60000)), doneAt: Date.now()}); return; }
+  if (act === 'tomorrow' && t) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0); const nt = {...t, after: +d, status: 'todo', runAt: null};
+    if (nt.due && nt.due < +d + 864e5 && (!nt.fond || nt.due < Date.now())) nt.due = Math.max(nt.due + 864e5, +d + 18 * 3600e3); if (nt.slots) nt.slots = nt.slots.filter(x => x.e <= Date.now()); if (nt.sendAt && nt.sendAt < +d) nt.sendAt += 864e5;
+    skip = skip.filter(i => i !== t.id); put(nt); planFond(); syncNotifs(); return; }
   if (act === 'later' && a) { put({...a, status: 'todo', acc: elapsed(a), runAt: null, dur: null}); return; }
   if (!t) return;
   if (act === 'start') { pauseOthers(t.id); window.scrollTo({top: 0, behavior: 'smooth'}); put({...t, status: 'doing', dur: t.est || 15, runAt: Date.now(), acc: t.acc || 0}); return; }

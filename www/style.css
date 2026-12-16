@@ -297,3 +297,5 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .mbox .rs:active{background:#7ee0b5;color:#0d2a1f}
 .mbox .rs small{font-size:12px;text-align:left}
 .pfocus #scr:has(.mfan.on){position:relative;z-index:20;opacity:1!important;filter:none!important;transform:none!important}
+/* Repousser à demain en un geste (16/12) */
+.tmw{border:0;background:rgba(255,255,255,.1);color:inherit;font:inherit;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;margin-right:8px;opacity:.85;flex:0 0 auto;cursor:pointer}

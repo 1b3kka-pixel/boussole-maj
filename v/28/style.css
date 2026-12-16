@@ -282,3 +282,20 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .dayf .di time{font-size:11.5px;font-weight:600;opacity:.6;min-width:0}
 .dayf .di span{font-size:14px;line-height:1.35}
 .dayf .dbox{max-width:300px;padding:16px 16px 8px}.dayf h3{font-size:16px;margin-bottom:10px}.dayf .di{padding-bottom:10px}.dayf .di span{font-size:13px}.dayf .di time{font-size:10.5px}
+/* Mode silencieux (16/12) : cloche ronde à côté d'Imprévu, menu ancré. */
+.scr .tbtn{display:flex;align-items:center;gap:8px}
+.muteb{width:34px;height:34px;border:0;border-radius:99px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(6px);padding:0;cursor:pointer}
+.muteb.on{background:#7ee0b5;color:#0d2a1f}
+.mutet{font-size:11.5px;font-weight:600;opacity:.85;order:-1}
+.mfan{position:fixed;inset:0;z-index:5;background:rgba(10,14,28,.25);opacity:0;pointer-events:none;transition:opacity .18s}
+.mfan.on{opacity:1;pointer-events:auto}
+.mbox{position:absolute;right:56px;top:calc(62px + env(safe-area-inset-top));width:236px;background:#1e2238;border-radius:18px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.35);transform-origin:top right;transform:scale(.92);transition:transform .18s}
+.mfan.on .mbox{transform:none}
+.mbox::before{content:"";position:absolute;top:-6px;right:12px;width:12px;height:12px;background:#1e2238;transform:rotate(45deg);border-radius:2px}
+.mbox .mh{font-size:11.5px;color:#9aa0bd;padding:8px 12px 6px;line-height:1.35}
+.mbox .rs{flex-direction:column;align-items:flex-start;gap:1px;font-size:15px;font-weight:400;padding:10px 12px;border-radius:12px;color:#eef0fa;cursor:pointer}
+.mbox .rs:active{background:#7ee0b5;color:#0d2a1f}
+.mbox .rs small{font-size:12px;text-align:left}
+.pfocus #scr:has(.mfan.on){position:relative;z-index:20;opacity:1!important;filter:none!important;transform:none!important}
+/* Repousser à demain en un geste (16/12) */
+.tmw{border:0;background:rgba(255,255,255,.1);color:inherit;font:inherit;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;margin-right:8px;opacity:.85;flex:0 0 auto;cursor:pointer}
