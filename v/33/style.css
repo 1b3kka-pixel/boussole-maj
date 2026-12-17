@@ -304,3 +304,13 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .pfocus #scr:not(.infocus),.pfocus #main > section:not(.infocus),.pfocus #main > details:not(.infocus){opacity:.3;filter:none!important;transform:none!important}
 .scr .impb,.muteb{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .pfnt #scr,.pfnt #main > section,.pfnt #main > details{transition:none!important}
+/* Fenêtre du jour sans flou d'arrière-plan (clignotait sur Android) */
+.dayf{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(4,6,14,.9)!important}
+.dayf .dbox{will-change:auto!important}
+/* Jours fériés (17/12) */
+.wk .fer{margin:10px 2px 0;font-size:12.5px;line-height:1.4;opacity:.85}.wk .fer b{font-weight:600;color:var(--acc)}
+.wkd > div.x small{opacity:.9}
+/* Jour férié : la tuile est sous un voile = rien ce jour-là (17/12) */
+.wkd > div.fer{position:relative;opacity:.45;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 6px,transparent 6px 12px)!important;box-shadow:none!important}
+.wkd > div.fer::after{display:none!important}
+.wkd > div.fer small{font-style:italic}
