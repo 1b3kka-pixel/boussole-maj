@@ -62,8 +62,17 @@ const ratioTxt = r => '×' + r.toFixed(1).replace('.', ',');
 /* ---------- calendrier d'alternance + routines ---------- */
 function wkKey(d = new Date()){ const t = new Date(d); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t.toDateString(); }
 const SCHOOL = (window.PERSO && PERSO.school) || {};
+/* ---------- jours fériés (France) : calculés, aucune saisie ---------- */
+const FERIE_C = {};
+function feries(y){ if (FERIE_C[y]) return FERIE_C[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  const P = new Date(y, mo - 1, da), add = (n) => new Date(y, mo - 1, da + n), key = x => `${x.getMonth() + 1}-${x.getDate()}`, out = {};
+  [[new Date(y, 0, 1), 'Jour de l’an'], [add(1), 'Lundi de Pâques'], [new Date(y, 4, 1), 'Fête du travail'], [new Date(y, 4, 8), '8 mai'], [add(39), 'Ascension'], [add(50), 'Lundi de Pentecôte'], [new Date(y, 6, 14), '14 juillet'], [new Date(y, 7, 15), 'Assomption'], [new Date(y, 10, 1), 'Toussaint'], [new Date(y, 10, 11), '11 novembre'], [new Date(y, 11, 25), 'Noël']].forEach(([x, n]) => { out[key(x)] = n; });
+  return (FERIE_C[y] = out); }
+// Lundi de Pentecôte : souvent travaillé (journée de solidarité). PERSO.pentecote = false si ton entreprise le travaille.
+const ferie = (d = new Date()) => { const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
-  if (wd > 5) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
+  if (wd > 5 || ferie(d)) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
 const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // les jours en entreprise seulement, sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
 function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
@@ -178,7 +187,7 @@ function depSignal(r){ if (muteOn()) return; const N = Date.now(), sig = prepSig
   chime(end ? 3 : 2); if (BS.blink) BS.blink().catch(() => {}); }
 
 /* ---------- notifications (même app fermée) ---------- */
-const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
+const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', ferie: 'Demain, tu ne travailles pas. Boucle aujourd’hui ce qui doit l’être.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
 function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
@@ -197,6 +206,7 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   for (const x of allEvs()) { if (prepIds.has(x.id)) continue; const v = !x.rid && avantOf(x); if (v && v.k === 'av' && v.s < +x.s - MARGE * 60e3 - 2 * 60e3) add(v.s, MSG.avant); add(+x.s - MARGE * 60e3, x.rid ? MSG.rout15 : MSG.ev15); add(+x.s - 5 * 60e3, x.rid ? MSG.rout : MSG.ev); }
   for (let d = 1; d <= 2; d++) { const day = new Date(N + d * 864e5); for (const r of routs(day)) { const [h, m] = r.at.split(':').map(Number); day.setHours(h, m || 0, 0, 0); add(+day - MARGE * 60e3, MSG.rout15); add(+day - 5 * 60e3, MSG.rout); } }
   for (const x of (evs || []).filter(x => !x.allDay && !hidEv(x) && !sameDay(+x.s) && !prepIds.has(x.id))) { add(+x.s - MARGE * 60e3, MSG.ev15); add(+x.s - 5 * 60e3, MSG.ev); }
+  for (let k = 0; k <= 2; k++) { const d = new Date(N + k * 864e5); d.setHours(15, 0, 0, 0); const nx = new Date(+d + 864e5); if (weekMode(d) !== 'x' && ferie(nx)) add(+d, MSG.ferie); }
   list.sort((p, q) => p.at - q.at);
   const out = []; for (const x of list) { const l = out[out.length - 1]; if (l && x.at - l.at < 60e3) { if ((l.body === MSG.end && x.body === MSG.start) || (l.body === MSG.start && x.body === MSG.end)) l.body = 'Temps écoulé : c’est le moment de passer à la suite.'; continue; } out.push(x); }
   const mu = settings.mute, keep = !muteOn() ? out : mu.until === -1 ? [] : out.filter(x => x.at >= mu.until);
@@ -425,14 +435,15 @@ function nextDayTxt(){ const n = new Date(), md = weekMode(n);
 /* ---------- un jour en focus : le fond s'assombrit, les priorités du jour ---------- */
 let dayFocus = null, dayFrom = null, dayAnim = false;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && ov.querySelector('.dbox'); if (!box) { if (!open) { dayFocus = null; render(); } return; } if (dayAnim && open) return; if (!open && dayAnim) { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); }
+function dayShut(){ dayFocus = null; const o = document.querySelector('.dayf'); if (o) o.remove(); }
+function dayZoom(open){ const ov = document.querySelector('.dayf'), box = ov && ov.querySelector('.dbox'); if (!box) { if (!open) dayShut(); return; } if (dayAnim && open) return; if (!open && dayAnim) { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); }
   const r = box.getBoundingClientRect(), f = dayFrom || {left: r.left + r.width / 2 - 20, top: r.top + r.height / 2 - 20, width: 40, height: 40};
   const from = `translate(${f.left + f.width / 2 - (r.left + r.width / 2)}px, ${f.top + f.height / 2 - (r.top + r.height / 2)}px) scale(${f.width / r.width}, ${f.height / r.height})`;
   const kids = box.children, D = open ? 420 : 300; dayAnim = true; clearTimeout(dayZoom.w); dayZoom.w = setTimeout(() => { dayAnim = false; }, D + 400);
   const a = box.animate(open ? [{transform: from, borderRadius: '14px', opacity: .6}, {transform: 'none', borderRadius: '26px', opacity: 1}] : [{transform: 'none', opacity: 1}, {transform: from, opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
-  ov.animate(open ? [{backgroundColor: 'rgba(2,4,10,0)', backdropFilter: 'blur(0px)'}, {backgroundColor: 'rgba(2,4,10,.84)', backdropFilter: 'blur(10px)'}] : [{opacity: 1}, {opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
+  ov.animate(open ? [{opacity: 0}, {opacity: 1}] : [{opacity: 1}, {opacity: 0}], {duration: D, easing: EASE, fill: 'both'});
   for (const k of kids) k.animate(open ? [{opacity: 0}, {opacity: 0, offset: .45}, {opacity: 1}] : [{opacity: 1}, {opacity: 0, offset: .4}, {opacity: 0}], {duration: D, easing: 'ease-out', fill: 'both'});
-  a.onfinish = () => { dayAnim = false; if (!open) { dayFocus = null; render(); } else { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); for (const k of kids) k.getAnimations().forEach(x => x.cancel()); } }; }
+  a.onfinish = () => { dayAnim = false; if (!open) dayShut(); else { box.getAnimations().forEach(x => x.cancel()); ov.getAnimations().forEach(x => x.cancel()); for (const k of kids) k.getAnimations().forEach(x => x.cancel()); } }; }
 function evsOn(A, Z){ const out = (evs || []).filter(x => !x.allDay && !hidEv(x) && +x.s < Z && +x.e > A), d = new Date(A + 12 * 3600e3);
   for (const r of routs(d)) { const [h, m] = r.at.split(':').map(Number), s = new Date(A); s.setHours(h, m || 0, 0, 0); if (+s >= A && +s < Z && !(sameDay(+s) && rState(r.id) === 'skip')) out.push({title: r.title, s, e: new Date(+s + r.dur * 60000), rid: r.id}); }
   return out; }
@@ -449,7 +460,7 @@ function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +
 function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch (e) { return false; } }
 function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
   const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
-  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
+  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${ferie(d) ? 'Férié · ' + ferie(d) : m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
   ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}</section></div>`; }
 function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.width / 2; let best = 0, bd = 1e9; const items = [...c.children];
   items.forEach((el, i) => { const b = el.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
@@ -467,10 +478,17 @@ function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...d
   pfCur = best; document.body.classList.add('pfocus'); for (const el of els) { const on = el === best; if (el.classList.contains('infocus') !== on) el.classList.toggle('infocus', on); } }
 addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
 addEventListener('resize', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); });
+// Prochain jour férié en semaine (14 jours) et le dernier jour travaillé avant : ce qui compte pour anticiper.
+function ferieNext(){ const n = new Date(); n.setHours(12, 0, 0, 0);
+  for (let i = 0; i < 15; i++) { const d = new Date(+n + i * 864e5), wd = d.getDay(); if (wd === 0 || wd === 6 || !ferie(d)) continue;
+    let last = null; for (let k = 1; k < 10; k++) { const p = new Date(+d - k * 864e5); if (+p < +n - 864e5 / 2) break; if (weekMode(p) !== 'x') { last = p; break; } }
+    return {d, n: ferie(d), last}; } return null; }
+function ferieHtml(){ const F = ferieNext(); if (!F) return ''; const j = x => x.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric'});
+  return `<p class="fer"><b>${j(F.d).replace(/^./, c => c.toUpperCase())} : férié</b> (${esc(F.n)}).${F.last ? ` ${sameDay(+F.last) ? 'Aujourd’hui, c’est ton dernier jour avant' : 'Ton dernier jour avant, c’est ' + j(F.last)} : boucle ce qui doit l’être.` : ''}</p>`; }
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
-  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
+  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? 'férié' : m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div>${ferieHtml()}</section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
@@ -547,9 +565,13 @@ function settingsHtml(){
 function render(){ const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
+  // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
+  const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
+  document.body.classList.add('pfnt');
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
-  tick(); syncNotifs(); pageFocus(); }
+  if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
+  tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
 /* ---------- Nuit douce : couleurs du fond selon l'heure ---------- */
 const SKY = [[0,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550'],[5.5,'#121429','#1c1f38','#a9b8ff','#262b52','#33284f'],[7,'#231b33','#2e2440','#ffb38a','#5a3461','#8f5466'],[9.5,'#132538','#1c3048','#ffd166','#235079','#2f6c8a'],[13,'#13304b','#1b3c5a','#8ee6ff','#1f6293','#2b80a6'],[16,'#1a2c44','#233853','#ffc98a','#2e5480','#5a5d8e'],[18,'#2a1f3d','#352a4b','#ffb070','#6b3a6b','#b0565c'],[20,'#14172a','#1e2238','#7ee0b5','#2b3157','#3b2c5a'],[24,'#0f1226','#1a1e36','#9db4ff','#232a52','#2e2550']];
@@ -583,7 +605,7 @@ document.addEventListener('click', e => {
     if (!hmv) { schedErr[tt.id] = 'Écris une heure, par exemple 8:47 ou 16h52.'; render(); return; }
     const d = msgDay(tt); d.setHours(hmv[0], hmv[1], 0, 0); if (+d <= Date.now()) { schedErr[tt.id] = 'Cette heure est déjà passée.'; render(); return; }
     delete schedErr[tt.id]; delete schedDraft[tt.id]; inp.blur(); put({...tt, sendAt: +d}); syncNotifs(); return; }
-  if (act === 'dayfocus') { dayFrom = b.getBoundingClientRect(); dayFocus = Number(b.dataset.d); render(); dayZoom(true); return; }
+  if (act === 'dayfocus') { dayFrom = b.getBoundingClientRect(); dayFocus = Number(b.dataset.d); const old = document.querySelector('.dayf'); if (old) old.remove(); $('#main').insertAdjacentHTML('afterbegin', dayFocusHtml()); dayZoom(true); return; }
   if (act === 'dayclose') { const it = e.target.closest('.car .di'); if (it && !it.classList.contains('on')) { it.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'}); return; } dayZoom(false); return; }
   if (act === 'unsched') { const t = tasks[b.closest('[data-id]').dataset.id]; if (t) { const n = {...t}; delete n.sendAt; put(n); syncNotifs(); } return; }
   if (act === 'wa') { BS.openExternal('https://wa.me/?text=' + encodeURIComponent(b.dataset.msg)); return; }
@@ -741,7 +763,7 @@ async function lifeTasks(){
   if (!AI() || aiBusy || lifeBusy || !evs) return;
   const n = new Date(), evl = evs.filter(x => +x.e > +n && +x.s < +n + 8 * 864e5).slice(0, 40), key = 'f2|' + today() + '|' + evl.map(x => x.id).join(',');
   if (settings.lifeKey === key) return;
-  const days = [...Array(7)].map((_, i) => { const d = new Date(+n + i * 864e5); return `${d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})} : ${({ecole: 'école', travail: 'travail', x: 'week-end'})[weekMode(d)]}`; }).join('\n');
+  const days = [...Array(7)].map((_, i) => { const d = new Date(+n + i * 864e5); return `${d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})} : ${ferie(d) ? 'jour férié (' + ferie(d) + '), elle ne travaille pas' : ({ecole: 'école', travail: 'travail', x: 'week-end'})[weekMode(d)]}`; }).join('\n');
   const open = all().filter(t => t.status !== 'done').map(t => { const e = t.src && t.src.startsWith('bday:') ? evl.find(x => x.id === t.src.slice(5)) : t.src && t.src.startsWith('life:') ? evl.find(x => x.id && t.src.slice(5).startsWith(String(x.id))) : null; return e ? {titre: t.title, pour_le_rendez_vous: e.id} : {titre: t.title}; });
   const prompt = `Tu aides une personne (${PRF.qui}) qui a du mal à anticiper. Nous sommes le ${n.toLocaleString('fr-FR')}.
 Rythme des 7 prochains jours :
