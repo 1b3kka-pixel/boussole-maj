@@ -143,7 +143,7 @@ const STEPC = ['#a8d5c2', '#9cc3e6', '#b6a9e8', '#f3c77b', '#f4b8a8', '#c9dba4']
 let live = LS.get('bs_live') || {}, liveBusy = false;
 async function liveTrips(){
   if (!PRIMOK() || liveBusy || !BS.trajet || !evs) return; const N = Date.now(); liveBusy = true;
-  try { for (const x of evs) { const p = (settings.prep || {})[x.id]; if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 90 * MIN || N > r.dep) continue;
+  try { for (const x of evs) { const p = prepOf(x); if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 90 * MIN || N > r.dep) continue;
       const o = live[x.id], age = o ? N - o.at : Infinity; if (age < (N >= r.start ? 5 : 15) * MIN) continue;
       let t = null; try { t = await BS.trajet({ prim: settings.prim }, x.loc, +x.s); } catch (e) { if (e && e.code === 'auth') { primState = 'auth'; break; } }
       if (t && t.min) { const before = r.dep; live[x.id] = {...t, prev: p.trajet}; primState = 'ok'; LS.set('bs_live', live); const nr = prepFor(x); if (Math.abs(nr.dep - before) >= 3 * MIN) syncNotifs(); }
@@ -153,7 +153,14 @@ let primState = null;
 function liveLine(r){ const v = r.lv; if (!v) return ''; const more = v.prev ? v.min - v.prev : 0;
   if (v.dis && v.dis.length) return `<span class="warn">${esc(v.dis.join(', '))} perturbé${v.dis.length > 1 ? 's' : ''}${more >= 3 ? ` : pars ${fmtD(more)} plus tôt` : ''}</span>`;
   return `${esc((v.lines || []).join(' puis ') || 'Trajet')} · ${fmtD(v.min)} en ce moment`; }
-function prepFor(x){ const p = (settings.prep || {})[x.id]; if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
+const SOCIAL_RE = /d[îi]ner|soir[ée]e|anniv|ap[ée]ro|brunch|d[ée]j(eu|\b)|resto|restaurant|f[êe]te|mariage|bapt[êe]me|famille|maman|papa|m[èe]re|p[èe]re|s[œo]eur|fr[èe]re|tante|oncle|cousin|grand-?m[èe]re|amie?s?\b|copine|copain|verre|cin[ée]|th[ée][âa]tre|concert|date\b|rendez-vous avec|chez /i;
+const SOCIAL_ET = [{n: 'Choisir ta tenue', m: 15}, {n: 'La douche', m: 30}, {n: 'Les cheveux', m: 30}, {n: 'Le maquillage', m: 25}, {n: 'T’habiller', m: 15}, {n: 'Prendre tes affaires', m: 5}];
+function prepOf(x){ let p = (settings.prep || {})[x.id];
+  if (!p && !x.allDay && !x.rid && SOCIAL_RE.test(x.title || '')) p = {sortie: true, social: true, trajet: 35, etapes: SOCIAL_ET, affaires: ['Clés', 'Téléphone'], veille: null, avant: 'Te préparer pour ' + String(x.title || '').slice(0, 40), am: null};
+  if (p && p.sortie && (p.social || (p.social === undefined && SOCIAL_RE.test(x.title || '')))) { const tot = (p.etapes || []).reduce((a, e) => a + e.m, 0);
+    if (tot < 120) { const et = tot >= 30 ? p.etapes.map(e => ({n: e.n, m: Math.round(e.m * 120 / tot)})) : SOCIAL_ET; p = {...p, social: true, etapes: et}; } }
+  return p; }
+function prepFor(x){ const p = prepOf(x); if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
   const lv = live[x.id] && Date.now() - live[x.id].at < 45 * MIN && live[x.id].min ? live[x.id] : null, tr = lv ? lv.min + 5 : (p.trajet || 0);
   const s = +x.s, dep = s - tr * MIN, et = p.etapes && p.etapes.length ? p.etapes : [{n: 'Te préparer', m: 15}];
   let at = dep - et.reduce((a, e) => a + e.m, 0) * MIN;
@@ -162,12 +169,12 @@ function prepFor(x){ const p = (settings.prep || {})[x.id]; if (!p || !p.sortie 
 // Règle de Boussole : on n'affiche jamais l'événement lui-même, seulement ce qu'il faut faire AVANT, pour y arriver.
 function avantOf(x){ if (!x) return null; const N = Date.now();
   if (x.rid) { const r = ROUT.find(z => z.id === x.rid); return r && r.avant ? {n: r.avant, s: +x.s - (r.am || 15) * MIN, e: +x.s, k: 'rout'} : null; }
-  const p = (settings.prep || {})[x.id]; if (!p) return null;
+  const p = prepOf(x); if (!p) return null;
   const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep};
   if (p.sortie || !p.avant) return null;
   const m = Math.max(5, Math.min(120, p.am || 15)); return {n: p.avant, s: +x.s - m * MIN, e: +x.s, k: 'av'}; }
 function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < Math.min(r.dep + 5 * MIN, +x.s)) return r; } return null; }
-function prepSignals(r){ const out = []; for (let t = r.start; t < r.dep - 2 * MIN; t += 5 * MIN) out.push(t); out.push(r.dep); return out; }
+function prepSignals(r){ const out = new Set(); for (const st of r.steps) if (st.s < r.dep - 2 * MIN) out.add(st.s); for (let t = r.dep - 15 * MIN; t < r.dep - 2 * MIN; t += 5 * MIN) if (t >= r.start) out.add(t); out.add(r.dep); return [...out].sort((a, b) => a - b); }
 const stepAt = (r, t) => r.steps.find(s => t >= s.s && t < s.e) || r.steps[r.steps.length - 1];
 const objsHtml = r => r.objs.map(o => `<span class="obj">${esc(o)}</span>`).join('');
 function departHtml(){ return `<section class="card dep"><div class="dcol"><svg id="dcol" viewBox="0 0 70 440" preserveAspectRatio="none" aria-hidden="true"></svg><div class="dside"><p class="dsay" id="dsay"></p><p class="dsub" id="dsub"></p><p class="dlive" id="dlive"></p><div class="objs" id="dobj"></div></div></div><div class="dov" id="dov"></div></section>`; }
@@ -199,6 +206,7 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   for (const x of (evs || [])) { const r = prepFor(x); if (!r) continue; prepIds.add(x.id); const sg = prepSignals(r);
     sg.forEach((t, i) => { const end = t >= r.dep, st = stepAt(r, t), left = fmtD(Math.round((r.dep - t) / MIN));
       add(t, end ? `C’est l’heure de partir. ${r.objs.join(', ')}.` : i === 0 ? `C’est le moment de te préparer : ${st.n.toLowerCase()}. Départ dans ${left}.` : `${st.s === t ? 'Maintenant' : 'Toujours'} : ${st.n.toLowerCase()}. Départ dans ${left}.`, end ? 'dep10' : 'dep' + Math.min(9, i + 1)); });
+    if (r.steps.length) add(r.start - 30 * MIN, 'Dans 30 minutes, tu commences à te préparer.');
     if (r.p.veille) { const v = new Date(+x.s - 864e5); v.setHours(21, 30, 0, 0); if (+v < r.start) add(+v, r.p.veille); } }
   const P = planOn();
   if (P) for (const b of sched(P)) { if (b.t.status === 'done') continue; add(b.s, MSG.start); if (b.e - b.s >= 25 * 60e3) add(b.e - MARGE * 60e3, MSG.marge); if (b.e - b.s >= 10 * 60e3) add(b.e - 5 * 60e3, MSG.five); add(b.e, MSG.end); }
@@ -897,7 +905,7 @@ setInterval(() => { if (!document.hidden) loadGTasks(); }, 15 * 60e3);
 let prepBusy = false;
 async function prepAsk(){
   if (!AI() || prepBusy || !evs) return;
-  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = 'a2|' + evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
+  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = 'a3|' + evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
   if (settings.prepKey === key) return;
   if (!evl.length) { settings = {...settings, prep: {}, prepKey: key}; LS.set('bs_settings', settings); return; }
   const prompt = `Tu aides une personne qui vit à ${PRF.ville}, a du mal à sentir le temps qui passe et arrive souvent en retard. Nous sommes le ${n.toLocaleString('fr-FR')}. Elle alterne des semaines d'école (${PRF.ecole}) et des semaines de travail au bureau (${PRF.bureau}).
@@ -906,18 +914,19 @@ Rendez-vous des 7 prochains jours (JSON) : ${JSON.stringify(evl.map(x => ({id: x
 Pour chaque rendez-vous, décide :
 - sortie : true si elle doit se préparer et sortir pour y aller ; false pour une visio, un appel, une réunion au bureau ou à l'école un jour où elle y est déjà, ou un simple rappel.
 - trajet : minutes porte à porte en transports parisiens depuis chez elle, en comptant large (ajoute 10 min de marge). Sans lieu, estime d'après le titre (30 par défaut).
-- etapes : les étapes avant de partir, dans l'ordre, avec une durée réaliste et généreuse en minutes (m). Le matin, par défaut : « La douche » 15, « Les cheveux » 15, « T'habiller » 10, « Prendre tes affaires » 5. Plus tard dans la journée : « Te changer » 10, « Prendre tes affaires » 5. Adapte au rendez-vous (sport : « Préparer ton sac »). La dernière étape est toujours « Prendre tes affaires » (5). Noms courts, tutoiement.
+- social : true si elle y voit des amis, de la famille, un rendez-vous amoureux ou une fête (dîner, soirée, anniversaire, brunch, déjeuner entre amis, famille…). Ces sorties demandent qu'elle soit au top : la préparation dure AU MOINS 2 heures, sans compter le trajet.
+- etapes : les étapes avant de partir, dans l'ordre, avec une durée réaliste et généreuse en minutes (m). Le matin, par défaut : « La douche » 15, « Les cheveux » 15, « T'habiller » 10, « Prendre tes affaires » 5. Plus tard dans la journée : « Te changer » 10, « Prendre tes affaires » 5. Adapte au rendez-vous (sport : « Préparer ton sac »). Si social est true, au moins 120 minutes au total, par exemple « Choisir ta tenue » 15, « La douche » 30, « Les cheveux » 30, « Le maquillage » 25, « T'habiller » 15, « Prendre tes affaires » 5. La dernière étape est toujours « Prendre tes affaires » (5). Noms courts, tutoiement.
 - affaires : 2 à 5 objets courts avec une majuscule : toujours « Clés » et « Téléphone », plus ce que le rendez-vous demande (médecin : « Carte Vitale », « Ordonnance » ; école : « Ordinateur », « Chargeur » ; sport : « Affaires de sport » ; train ou avion : « Billet », « Pièce d'identité »). Rien d'inventé pour un brunch, un restaurant ou un café.
 - veille : UNIQUEMENT si un objet inhabituel est nécessaire, une phrase pour la veille au soir qui lui dit de le poser à côté de ses clés, par exemple « Pour demain : pose ta carte Vitale et ton ordonnance à côté de tes clés. » Sinon null. Jamais de date ni d'heure.
 - avant : ce qu'elle doit faire AVANT, POUR ce rendez-vous, en quelques mots, verbe à l'infinitif, tutoiement implicite (Boussole n'affiche jamais le rendez-vous lui-même, seulement ce qui y mène). Si sortie est true : le nom de toute la préparation, par exemple « Te préparer pour le dîner » ou « Te préparer pour le médecin ». Si sortie est false : une seule action courte et utile juste avant (réunion : « Relire tes notes pour le point hebdo » ; appel : « Préparer tes questions » ; visio : « Ouvrir le lien et brancher tes écouteurs »), ou null s'il n'y a vraiment rien à préparer. Ne propose pas de préparer une présentation, un rendu ou un examen : c'est géré ailleurs.
 - am : si sortie est false et avant n'est pas null, combien de minutes avant le début il faut s'y mettre (5 à 60).
 Si sortie est false : etapes [], affaires [], veille null.
-Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null,"avant":"Te préparer pour le dîner","am":null}]`;
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"social":false,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null,"avant":"Te préparer pour le dîner","am":null}]`;
   prepBusy = true;
   try { const arr = await BS.askJson(settings.key, prompt), prep = {};
     for (const y of Array.isArray(arr) ? arr : []) { if (!y || !evl.some(x => x.id === y.id)) continue;
       const et = (Array.isArray(y.etapes) ? y.etapes : []).map(e => ({n: String(e && e.n || '').trim().slice(0, 40), m: Math.max(3, Math.min(60, Math.round(+(e && e.m) || 10)))})).filter(e => e.n).slice(0, 6);
-      prep[y.id] = {sortie: !!y.sortie, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null, avant: y.avant ? String(y.avant).trim().replace(/[.]$/, '').slice(0, 60) : null, am: Math.round(+y.am || 0) || null}; }
+      prep[y.id] = {sortie: !!y.sortie, social: !!y.social, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null, avant: y.avant ? String(y.avant).trim().replace(/[.]$/, '').slice(0, 60) : null, am: Math.round(+y.am || 0) || null}; }
     settings = {...settings, prep, prepKey: key}; LS.set('bs_settings', settings); backup(); render(); }
   catch (e) { const c = BS.claudeErr(e); if (c !== 'offline') { aiMsg = errTxt(c); render(); } }
   prepBusy = false; }

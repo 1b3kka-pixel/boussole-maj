@@ -47,7 +47,7 @@ function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
   return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
   <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
 let sig = null, appV = '';
-function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
+function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (r && r.v >= 3 && BS.setSigStyle) BS.setSigStyle(settings.sigStyle || 1); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
 setTimeout(sigRefresh, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sigRefresh, 800); });
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -143,7 +143,7 @@ const STEPC = ['#a8d5c2', '#9cc3e6', '#b6a9e8', '#f3c77b', '#f4b8a8', '#c9dba4']
 let live = LS.get('bs_live') || {}, liveBusy = false;
 async function liveTrips(){
   if (!PRIMOK() || liveBusy || !BS.trajet || !evs) return; const N = Date.now(); liveBusy = true;
-  try { for (const x of evs) { const p = (settings.prep || {})[x.id]; if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 90 * MIN || N > r.dep) continue;
+  try { for (const x of evs) { const p = prepOf(x); if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 90 * MIN || N > r.dep) continue;
       const o = live[x.id], age = o ? N - o.at : Infinity; if (age < (N >= r.start ? 5 : 15) * MIN) continue;
       let t = null; try { t = await BS.trajet({ prim: settings.prim }, x.loc, +x.s); } catch (e) { if (e && e.code === 'auth') { primState = 'auth'; break; } }
       if (t && t.min) { const before = r.dep; live[x.id] = {...t, prev: p.trajet}; primState = 'ok'; LS.set('bs_live', live); const nr = prepFor(x); if (Math.abs(nr.dep - before) >= 3 * MIN) syncNotifs(); }
@@ -153,7 +153,14 @@ let primState = null;
 function liveLine(r){ const v = r.lv; if (!v) return ''; const more = v.prev ? v.min - v.prev : 0;
   if (v.dis && v.dis.length) return `<span class="warn">${esc(v.dis.join(', '))} perturbé${v.dis.length > 1 ? 's' : ''}${more >= 3 ? ` : pars ${fmtD(more)} plus tôt` : ''}</span>`;
   return `${esc((v.lines || []).join(' puis ') || 'Trajet')} · ${fmtD(v.min)} en ce moment`; }
-function prepFor(x){ const p = (settings.prep || {})[x.id]; if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
+const SOCIAL_RE = /d[îi]ner|soir[ée]e|anniv|ap[ée]ro|brunch|d[ée]j(eu|\b)|resto|restaurant|f[êe]te|mariage|bapt[êe]me|famille|maman|papa|m[èe]re|p[èe]re|s[œo]eur|fr[èe]re|tante|oncle|cousin|grand-?m[èe]re|amie?s?\b|copine|copain|verre|cin[ée]|th[ée][âa]tre|concert|date\b|rendez-vous avec|chez /i;
+const SOCIAL_ET = [{n: 'Choisir ta tenue', m: 15}, {n: 'La douche', m: 30}, {n: 'Les cheveux', m: 30}, {n: 'Le maquillage', m: 25}, {n: 'T’habiller', m: 15}, {n: 'Prendre tes affaires', m: 5}];
+function prepOf(x){ let p = (settings.prep || {})[x.id];
+  if (!p && !x.allDay && !x.rid && SOCIAL_RE.test(x.title || '')) p = {sortie: true, social: true, trajet: 35, etapes: SOCIAL_ET, affaires: ['Clés', 'Téléphone'], veille: null, avant: 'Te préparer pour ' + String(x.title || '').slice(0, 40), am: null};
+  if (p && p.sortie && (p.social || (p.social === undefined && SOCIAL_RE.test(x.title || '')))) { const tot = (p.etapes || []).reduce((a, e) => a + e.m, 0);
+    if (tot < 120) { const et = tot >= 30 ? p.etapes.map(e => ({n: e.n, m: Math.round(e.m * 120 / tot)})) : SOCIAL_ET; p = {...p, social: true, etapes: et}; } }
+  return p; }
+function prepFor(x){ const p = prepOf(x); if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
   const lv = live[x.id] && Date.now() - live[x.id].at < 45 * MIN && live[x.id].min ? live[x.id] : null, tr = lv ? lv.min + 5 : (p.trajet || 0);
   const s = +x.s, dep = s - tr * MIN, et = p.etapes && p.etapes.length ? p.etapes : [{n: 'Te préparer', m: 15}];
   let at = dep - et.reduce((a, e) => a + e.m, 0) * MIN;
@@ -162,12 +169,12 @@ function prepFor(x){ const p = (settings.prep || {})[x.id]; if (!p || !p.sortie 
 // Règle de Boussole : on n'affiche jamais l'événement lui-même, seulement ce qu'il faut faire AVANT, pour y arriver.
 function avantOf(x){ if (!x) return null; const N = Date.now();
   if (x.rid) { const r = ROUT.find(z => z.id === x.rid); return r && r.avant ? {n: r.avant, s: +x.s - (r.am || 15) * MIN, e: +x.s, k: 'rout'} : null; }
-  const p = (settings.prep || {})[x.id]; if (!p) return null;
+  const p = prepOf(x); if (!p) return null;
   const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep};
   if (p.sortie || !p.avant) return null;
   const m = Math.max(5, Math.min(120, p.am || 15)); return {n: p.avant, s: +x.s - m * MIN, e: +x.s, k: 'av'}; }
 function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < Math.min(r.dep + 5 * MIN, +x.s)) return r; } return null; }
-function prepSignals(r){ const out = []; for (let t = r.start; t < r.dep - 2 * MIN; t += 5 * MIN) out.push(t); out.push(r.dep); return out; }
+function prepSignals(r){ const out = new Set(); for (const st of r.steps) if (st.s < r.dep - 2 * MIN) out.add(st.s); for (let t = r.dep - 15 * MIN; t < r.dep - 2 * MIN; t += 5 * MIN) if (t >= r.start) out.add(t); out.add(r.dep); return [...out].sort((a, b) => a - b); }
 const stepAt = (r, t) => r.steps.find(s => t >= s.s && t < s.e) || r.steps[r.steps.length - 1];
 const objsHtml = r => r.objs.map(o => `<span class="obj">${esc(o)}</span>`).join('');
 function departHtml(){ return `<section class="card dep"><div class="dcol"><svg id="dcol" viewBox="0 0 70 440" preserveAspectRatio="none" aria-hidden="true"></svg><div class="dside"><p class="dsay" id="dsay"></p><p class="dsub" id="dsub"></p><p class="dlive" id="dlive"></p><div class="objs" id="dobj"></div></div></div><div class="dov" id="dov"></div></section>`; }
@@ -199,6 +206,7 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   for (const x of (evs || [])) { const r = prepFor(x); if (!r) continue; prepIds.add(x.id); const sg = prepSignals(r);
     sg.forEach((t, i) => { const end = t >= r.dep, st = stepAt(r, t), left = fmtD(Math.round((r.dep - t) / MIN));
       add(t, end ? `C’est l’heure de partir. ${r.objs.join(', ')}.` : i === 0 ? `C’est le moment de te préparer : ${st.n.toLowerCase()}. Départ dans ${left}.` : `${st.s === t ? 'Maintenant' : 'Toujours'} : ${st.n.toLowerCase()}. Départ dans ${left}.`, end ? 'dep10' : 'dep' + Math.min(9, i + 1)); });
+    if (r.steps.length) add(r.start - 30 * MIN, 'Dans 30 minutes, tu commences à te préparer.');
     if (r.p.veille) { const v = new Date(+x.s - 864e5); v.setHours(21, 30, 0, 0); if (+v < r.start) add(+v, r.p.veille); } }
   const P = planOn();
   if (P) for (const b of sched(P)) { if (b.t.status === 'done') continue; add(b.s, MSG.start); if (b.e - b.s >= 25 * 60e3) add(b.e - MARGE * 60e3, MSG.marge); if (b.e - b.s >= 10 * 60e3) add(b.e - 5 * 60e3, MSG.five); add(b.e, MSG.end); }
@@ -560,7 +568,7 @@ function settingsHtml(){
   ${stLine(!PRIMOK() ? null : primState === 'auth' ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : 'Trajets en temps réel reliés (Île-de-France)')}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
-  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
+  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].map((n, i) => `<button class="chip${(settings.sigStyle || 1) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
   ${stLine(lastBackup ? true : null, lastBackup ? `Sauvegardé il y a ${fmtD(Math.max(1, (Date.now() - lastBackup) / 60000))} : historique et à venir` : 'Sauvegarde : sur le téléphone uniquement')}${restored ? stLine(true, 'Tes données ont été récupérées depuis la sauvegarde.') : ''}</div>
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
@@ -572,7 +580,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
@@ -615,6 +623,7 @@ document.addEventListener('click', e => {
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
+  if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
   if (act === 'sigset') { BS.openSetting && BS.openSetting(b.dataset.w); return; }
   if (act === 'test') { BS.testNotif().then(ok => { if (!ok) alertLine('Les notifications marchent seulement dans l’app installée.'); }); return; }
   if (act === 'exact') { import_exact(); return; }
@@ -801,7 +810,7 @@ async function loadMail(force){
     mailErr = ''; if (force || settings.mailKey !== key) await sortMail(list, key); }
   catch (e) { mailState = e && e.code === 'need' ? 'need' : e && e.code === 'offline' ? mailState : 'err';
     mailWhy = !e ? '' : e.code === 'api' ? 'l’API Gmail n’est pas activée dans ton projet Google Cloud' : e.code === 'scope' ? 'Google refuse la lecture (' + (e.msg || 'accès') + ')' : e.code === 'token' ? 'connexion Google impossible' + (e.msg ? ' (' + e.msg + ')' : '') : e.msg || ''; }
-  mailBusy = false; render(); }
+  mailBusy = false; render(); loadDep(); }
 async function sortMail(list, key){
   const n = new Date();
   const prompt = `Tu aides une personne (${PRF.qui}) à ne garder de sa boîte mail que ce qu'elle doit vraiment savoir. Nous sommes le ${n.toLocaleString('fr-FR')}.
@@ -839,6 +848,30 @@ async function gmailConnect(){
   if (r && r.token) { settings = {...settings, gmail: true}; mailState = 'ok'; mailWhy = ''; saveSettings(); loadMail(true); }
   else if (r && r.error === 'web') alertLine('La lecture des mails marche seulement dans l’app installée.');
   else if (r && r.error !== 'cancel') alertLine('Google a refusé la connexion à Gmail.'); }
+/* ---------- dépenses du jour, lues dans les reçus par mail ---------- */
+let depBusy = false;
+async function loadDep(){
+  if (!settings.gmail || depBusy || !AI() || !BS.readReceipts) return;
+  depBusy = true;
+  try { const list = await BS.readReceipts(), D = settings.dep || {items: []}, known = new Set([...(D.items || []).map(x => x.id), ...(D.no || [])]), nw = list.filter(m => !known.has(m.id));
+    if (nw.length) {
+      const prompt = `Voici des mails reçus ces 2 derniers jours (JSON). Repère UNIQUEMENT les vraies dépenses déjà payées par la personne : reçu de magasin ou de restaurant, confirmation de paiement, commande payée, ticket, facture réglée, prélèvement effectué, abonnement débité.
+Ignore : publicités, promotions, paniers abandonnés, devis, facture à payer plus tard, rappels, remboursements, newsletters, expéditions sans montant, et tout mail sans montant clair.
+Mails : ${JSON.stringify(nw.map(m => ({id: m.id, de: m.from, objet: m.subject, recu_le: new Date(m.at).toLocaleString('fr-FR'), texte: m.text})))}
+Pour chaque vraie dépense : id, marchand (nom court, ex. « Monoprix »), montant (nombre en euros, total payé TTC), quoi (2 à 4 mots, ex. « courses », « billet de train »).
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","marchand":"Monoprix","montant":23.4,"quoi":"courses"}]. Tableau vide si aucune.`;
+      const arr = await BS.askJson(settings.key, prompt), ok = new Set(), items = [...(D.items || [])];
+      for (const y of Array.isArray(arr) ? arr : []) { const m = nw.find(x => x.id === y.id), a = Math.round(+y.montant * 100) / 100; if (!m || !(a > 0) || a > 20000) continue; ok.add(m.id);
+        items.push({id: m.id, m: String(y.marchand || '').slice(0, 30) || 'Achat', q: String(y.quoi || '').slice(0, 30), a, at: m.at}); }
+      const cut = Date.now() - 35 * 864e5;
+      settings = {...settings, dep: {items: items.filter(x => x.at > cut), no: [...(D.no || []), ...nw.filter(m => !ok.has(m.id)).map(m => m.id)].slice(-300)}}; LS.set('bs_settings', settings); backup(); render(); } }
+  catch (e) { }
+  depBusy = false; }
+const eur = a => a.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
+function depHtml(){ const L = ((settings.dep || {}).items || []).filter(x => sameDay(x.at)).sort((p, q) => p.at - q.at); if (!L.length) return '';
+  const tot = L.reduce((s, x) => s + x.a, 0), mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+  const wk = ((settings.dep || {}).items || []).filter(x => x.at >= +mon).reduce((s, x) => s + x.a, 0);
+  return `<section class="card dep2"><h2><span class="tag"></span>Dépenses du jour</h2><p class="dtot">${eur(tot)}</p>${L.map(x => `<div class="drow2"><span>${esc(x.m)}${x.q ? `<small>${esc(x.q)}</small>` : ''}</span><b>${eur(x.a)}</b></div>`).join('')}<p class="dwk">Depuis lundi : ${eur(wk)}</p></section>`; }
 function infoHtml(){
   if (mailState === 'need') return `<section class="card info"><h2><span class="tag"></span>À savoir</h2><p class="mut" style="margin:0 0 10px">Google demande de confirmer l’accès à tes mails.</p><button class="btn ghost" data-act="gmail">Confirmer</button></section>`;
   const l = (settings.infos || []).filter(x => !x.seen);
@@ -872,7 +905,7 @@ setInterval(() => { if (!document.hidden) loadGTasks(); }, 15 * 60e3);
 let prepBusy = false;
 async function prepAsk(){
   if (!AI() || prepBusy || !evs) return;
-  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = 'a2|' + evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
+  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = 'a3|' + evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
   if (settings.prepKey === key) return;
   if (!evl.length) { settings = {...settings, prep: {}, prepKey: key}; LS.set('bs_settings', settings); return; }
   const prompt = `Tu aides une personne qui vit à ${PRF.ville}, a du mal à sentir le temps qui passe et arrive souvent en retard. Nous sommes le ${n.toLocaleString('fr-FR')}. Elle alterne des semaines d'école (${PRF.ecole}) et des semaines de travail au bureau (${PRF.bureau}).
@@ -881,18 +914,19 @@ Rendez-vous des 7 prochains jours (JSON) : ${JSON.stringify(evl.map(x => ({id: x
 Pour chaque rendez-vous, décide :
 - sortie : true si elle doit se préparer et sortir pour y aller ; false pour une visio, un appel, une réunion au bureau ou à l'école un jour où elle y est déjà, ou un simple rappel.
 - trajet : minutes porte à porte en transports parisiens depuis chez elle, en comptant large (ajoute 10 min de marge). Sans lieu, estime d'après le titre (30 par défaut).
-- etapes : les étapes avant de partir, dans l'ordre, avec une durée réaliste et généreuse en minutes (m). Le matin, par défaut : « La douche » 15, « Les cheveux » 15, « T'habiller » 10, « Prendre tes affaires » 5. Plus tard dans la journée : « Te changer » 10, « Prendre tes affaires » 5. Adapte au rendez-vous (sport : « Préparer ton sac »). La dernière étape est toujours « Prendre tes affaires » (5). Noms courts, tutoiement.
+- social : true si elle y voit des amis, de la famille, un rendez-vous amoureux ou une fête (dîner, soirée, anniversaire, brunch, déjeuner entre amis, famille…). Ces sorties demandent qu'elle soit au top : la préparation dure AU MOINS 2 heures, sans compter le trajet.
+- etapes : les étapes avant de partir, dans l'ordre, avec une durée réaliste et généreuse en minutes (m). Le matin, par défaut : « La douche » 15, « Les cheveux » 15, « T'habiller » 10, « Prendre tes affaires » 5. Plus tard dans la journée : « Te changer » 10, « Prendre tes affaires » 5. Adapte au rendez-vous (sport : « Préparer ton sac »). Si social est true, au moins 120 minutes au total, par exemple « Choisir ta tenue » 15, « La douche » 30, « Les cheveux » 30, « Le maquillage » 25, « T'habiller » 15, « Prendre tes affaires » 5. La dernière étape est toujours « Prendre tes affaires » (5). Noms courts, tutoiement.
 - affaires : 2 à 5 objets courts avec une majuscule : toujours « Clés » et « Téléphone », plus ce que le rendez-vous demande (médecin : « Carte Vitale », « Ordonnance » ; école : « Ordinateur », « Chargeur » ; sport : « Affaires de sport » ; train ou avion : « Billet », « Pièce d'identité »). Rien d'inventé pour un brunch, un restaurant ou un café.
 - veille : UNIQUEMENT si un objet inhabituel est nécessaire, une phrase pour la veille au soir qui lui dit de le poser à côté de ses clés, par exemple « Pour demain : pose ta carte Vitale et ton ordonnance à côté de tes clés. » Sinon null. Jamais de date ni d'heure.
 - avant : ce qu'elle doit faire AVANT, POUR ce rendez-vous, en quelques mots, verbe à l'infinitif, tutoiement implicite (Boussole n'affiche jamais le rendez-vous lui-même, seulement ce qui y mène). Si sortie est true : le nom de toute la préparation, par exemple « Te préparer pour le dîner » ou « Te préparer pour le médecin ». Si sortie est false : une seule action courte et utile juste avant (réunion : « Relire tes notes pour le point hebdo » ; appel : « Préparer tes questions » ; visio : « Ouvrir le lien et brancher tes écouteurs »), ou null s'il n'y a vraiment rien à préparer. Ne propose pas de préparer une présentation, un rendu ou un examen : c'est géré ailleurs.
 - am : si sortie est false et avant n'est pas null, combien de minutes avant le début il faut s'y mettre (5 à 60).
 Si sortie est false : etapes [], affaires [], veille null.
-Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null,"avant":"Te préparer pour le dîner","am":null}]`;
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"social":false,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null,"avant":"Te préparer pour le dîner","am":null}]`;
   prepBusy = true;
   try { const arr = await BS.askJson(settings.key, prompt), prep = {};
     for (const y of Array.isArray(arr) ? arr : []) { if (!y || !evl.some(x => x.id === y.id)) continue;
       const et = (Array.isArray(y.etapes) ? y.etapes : []).map(e => ({n: String(e && e.n || '').trim().slice(0, 40), m: Math.max(3, Math.min(60, Math.round(+(e && e.m) || 10)))})).filter(e => e.n).slice(0, 6);
-      prep[y.id] = {sortie: !!y.sortie, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null, avant: y.avant ? String(y.avant).trim().replace(/[.]$/, '').slice(0, 60) : null, am: Math.round(+y.am || 0) || null}; }
+      prep[y.id] = {sortie: !!y.sortie, social: !!y.social, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null, avant: y.avant ? String(y.avant).trim().replace(/[.]$/, '').slice(0, 60) : null, am: Math.round(+y.am || 0) || null}; }
     settings = {...settings, prep, prepKey: key}; LS.set('bs_settings', settings); backup(); render(); }
   catch (e) { const c = BS.claudeErr(e); if (c !== 'offline') { aiMsg = errTxt(c); render(); } }
   prepBusy = false; }
