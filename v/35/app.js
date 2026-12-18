@@ -46,6 +46,9 @@ const BELL = '<path d="M6 13.5h12l-1.5-2V9a4.5 4.5 0 0 0-9 0v2.5z" fill="none" s
 function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
   return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
   <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
+let sig = null, appV = '';
+function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
+setTimeout(sigRefresh, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sigRefresh, 800); });
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const all = () => Object.values(tasks);
@@ -488,7 +491,7 @@ function ferieHtml(){ const F = ferieNext(); if (!F) return ''; const j = x => x
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
-  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? 'férié' : m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div>${ferieHtml()}</section>`; }
+  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${ferie(d) ? ' fer' : ''}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? 'férié' : m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div>${ferieHtml()}</section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
@@ -557,7 +560,7 @@ function settingsHtml(){
   ${stLine(!PRIMOK() ? null : primState === 'auth' ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : 'Trajets en temps réel reliés (Île-de-France)')}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
-  <p class="mut" style="font-size:12px;margin:2px 0 6px">Mise à jour n° ${window.BS_WEB_V || 1}</p>
+  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
   ${stLine(lastBackup ? true : null, lastBackup ? `Sauvegardé il y a ${fmtD(Math.max(1, (Date.now() - lastBackup) / 60000))} : historique et à venir` : 'Sauvegarde : sur le téléphone uniquement')}${restored ? stLine(true, 'Tes données ont été récupérées depuis la sauvegarde.') : ''}</div>
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
@@ -569,7 +572,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
@@ -612,6 +615,7 @@ document.addEventListener('click', e => {
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
+  if (act === 'sigset') { BS.openSetting && BS.openSetting(b.dataset.w); return; }
   if (act === 'test') { BS.testNotif().then(ok => { if (!ok) alertLine('Les notifications marchent seulement dans l’app installée.'); }); return; }
   if (act === 'exact') { import_exact(); return; }
   if (act === 'cal') { loadCal(); loadGTasks(); setTimeout(() => loadMail(true), 1500); return; }
@@ -797,7 +801,7 @@ async function loadMail(force){
     mailErr = ''; if (force || settings.mailKey !== key) await sortMail(list, key); }
   catch (e) { mailState = e && e.code === 'need' ? 'need' : e && e.code === 'offline' ? mailState : 'err';
     mailWhy = !e ? '' : e.code === 'api' ? 'l’API Gmail n’est pas activée dans ton projet Google Cloud' : e.code === 'scope' ? 'Google refuse la lecture (' + (e.msg || 'accès') + ')' : e.code === 'token' ? 'connexion Google impossible' + (e.msg ? ' (' + e.msg + ')' : '') : e.msg || ''; }
-  mailBusy = false; render(); }
+  mailBusy = false; render(); loadDep(); }
 async function sortMail(list, key){
   const n = new Date();
   const prompt = `Tu aides une personne (${PRF.qui}) à ne garder de sa boîte mail que ce qu'elle doit vraiment savoir. Nous sommes le ${n.toLocaleString('fr-FR')}.
@@ -835,6 +839,30 @@ async function gmailConnect(){
   if (r && r.token) { settings = {...settings, gmail: true}; mailState = 'ok'; mailWhy = ''; saveSettings(); loadMail(true); }
   else if (r && r.error === 'web') alertLine('La lecture des mails marche seulement dans l’app installée.');
   else if (r && r.error !== 'cancel') alertLine('Google a refusé la connexion à Gmail.'); }
+/* ---------- dépenses du jour, lues dans les reçus par mail ---------- */
+let depBusy = false;
+async function loadDep(){
+  if (!settings.gmail || depBusy || !AI() || !BS.readReceipts) return;
+  depBusy = true;
+  try { const list = await BS.readReceipts(), D = settings.dep || {items: []}, known = new Set([...(D.items || []).map(x => x.id), ...(D.no || [])]), nw = list.filter(m => !known.has(m.id));
+    if (nw.length) {
+      const prompt = `Voici des mails reçus ces 2 derniers jours (JSON). Repère UNIQUEMENT les vraies dépenses déjà payées par la personne : reçu de magasin ou de restaurant, confirmation de paiement, commande payée, ticket, facture réglée, prélèvement effectué, abonnement débité.
+Ignore : publicités, promotions, paniers abandonnés, devis, facture à payer plus tard, rappels, remboursements, newsletters, expéditions sans montant, et tout mail sans montant clair.
+Mails : ${JSON.stringify(nw.map(m => ({id: m.id, de: m.from, objet: m.subject, recu_le: new Date(m.at).toLocaleString('fr-FR'), texte: m.text})))}
+Pour chaque vraie dépense : id, marchand (nom court, ex. « Monoprix »), montant (nombre en euros, total payé TTC), quoi (2 à 4 mots, ex. « courses », « billet de train »).
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","marchand":"Monoprix","montant":23.4,"quoi":"courses"}]. Tableau vide si aucune.`;
+      const arr = await BS.askJson(settings.key, prompt), ok = new Set(), items = [...(D.items || [])];
+      for (const y of Array.isArray(arr) ? arr : []) { const m = nw.find(x => x.id === y.id), a = Math.round(+y.montant * 100) / 100; if (!m || !(a > 0) || a > 20000) continue; ok.add(m.id);
+        items.push({id: m.id, m: String(y.marchand || '').slice(0, 30) || 'Achat', q: String(y.quoi || '').slice(0, 30), a, at: m.at}); }
+      const cut = Date.now() - 35 * 864e5;
+      settings = {...settings, dep: {items: items.filter(x => x.at > cut), no: [...(D.no || []), ...nw.filter(m => !ok.has(m.id)).map(m => m.id)].slice(-300)}}; LS.set('bs_settings', settings); backup(); render(); } }
+  catch (e) { }
+  depBusy = false; }
+const eur = a => a.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
+function depHtml(){ const L = ((settings.dep || {}).items || []).filter(x => sameDay(x.at)).sort((p, q) => p.at - q.at); if (!L.length) return '';
+  const tot = L.reduce((s, x) => s + x.a, 0), mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+  const wk = ((settings.dep || {}).items || []).filter(x => x.at >= +mon).reduce((s, x) => s + x.a, 0);
+  return `<section class="card dep2"><h2><span class="tag"></span>Dépenses du jour</h2><p class="dtot">${eur(tot)}</p>${L.map(x => `<div class="drow2"><span>${esc(x.m)}${x.q ? `<small>${esc(x.q)}</small>` : ''}</span><b>${eur(x.a)}</b></div>`).join('')}<p class="dwk">Depuis lundi : ${eur(wk)}</p></section>`; }
 function infoHtml(){
   if (mailState === 'need') return `<section class="card info"><h2><span class="tag"></span>À savoir</h2><p class="mut" style="margin:0 0 10px">Google demande de confirmer l’accès à tes mails.</p><button class="btn ghost" data-act="gmail">Confirmer</button></section>`;
   const l = (settings.infos || []).filter(x => !x.seen);

@@ -572,7 +572,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
   const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
@@ -801,7 +801,7 @@ async function loadMail(force){
     mailErr = ''; if (force || settings.mailKey !== key) await sortMail(list, key); }
   catch (e) { mailState = e && e.code === 'need' ? 'need' : e && e.code === 'offline' ? mailState : 'err';
     mailWhy = !e ? '' : e.code === 'api' ? 'l’API Gmail n’est pas activée dans ton projet Google Cloud' : e.code === 'scope' ? 'Google refuse la lecture (' + (e.msg || 'accès') + ')' : e.code === 'token' ? 'connexion Google impossible' + (e.msg ? ' (' + e.msg + ')' : '') : e.msg || ''; }
-  mailBusy = false; render(); }
+  mailBusy = false; render(); loadDep(); }
 async function sortMail(list, key){
   const n = new Date();
   const prompt = `Tu aides une personne (${PRF.qui}) à ne garder de sa boîte mail que ce qu'elle doit vraiment savoir. Nous sommes le ${n.toLocaleString('fr-FR')}.
@@ -839,6 +839,30 @@ async function gmailConnect(){
   if (r && r.token) { settings = {...settings, gmail: true}; mailState = 'ok'; mailWhy = ''; saveSettings(); loadMail(true); }
   else if (r && r.error === 'web') alertLine('La lecture des mails marche seulement dans l’app installée.');
   else if (r && r.error !== 'cancel') alertLine('Google a refusé la connexion à Gmail.'); }
+/* ---------- dépenses du jour, lues dans les reçus par mail ---------- */
+let depBusy = false;
+async function loadDep(){
+  if (!settings.gmail || depBusy || !AI() || !BS.readReceipts) return;
+  depBusy = true;
+  try { const list = await BS.readReceipts(), D = settings.dep || {items: []}, known = new Set([...(D.items || []).map(x => x.id), ...(D.no || [])]), nw = list.filter(m => !known.has(m.id));
+    if (nw.length) {
+      const prompt = `Voici des mails reçus ces 2 derniers jours (JSON). Repère UNIQUEMENT les vraies dépenses déjà payées par la personne : reçu de magasin ou de restaurant, confirmation de paiement, commande payée, ticket, facture réglée, prélèvement effectué, abonnement débité.
+Ignore : publicités, promotions, paniers abandonnés, devis, facture à payer plus tard, rappels, remboursements, newsletters, expéditions sans montant, et tout mail sans montant clair.
+Mails : ${JSON.stringify(nw.map(m => ({id: m.id, de: m.from, objet: m.subject, recu_le: new Date(m.at).toLocaleString('fr-FR'), texte: m.text})))}
+Pour chaque vraie dépense : id, marchand (nom court, ex. « Monoprix »), montant (nombre en euros, total payé TTC), quoi (2 à 4 mots, ex. « courses », « billet de train »).
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","marchand":"Monoprix","montant":23.4,"quoi":"courses"}]. Tableau vide si aucune.`;
+      const arr = await BS.askJson(settings.key, prompt), ok = new Set(), items = [...(D.items || [])];
+      for (const y of Array.isArray(arr) ? arr : []) { const m = nw.find(x => x.id === y.id), a = Math.round(+y.montant * 100) / 100; if (!m || !(a > 0) || a > 20000) continue; ok.add(m.id);
+        items.push({id: m.id, m: String(y.marchand || '').slice(0, 30) || 'Achat', q: String(y.quoi || '').slice(0, 30), a, at: m.at}); }
+      const cut = Date.now() - 35 * 864e5;
+      settings = {...settings, dep: {items: items.filter(x => x.at > cut), no: [...(D.no || []), ...nw.filter(m => !ok.has(m.id)).map(m => m.id)].slice(-300)}}; LS.set('bs_settings', settings); backup(); render(); } }
+  catch (e) { }
+  depBusy = false; }
+const eur = a => a.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
+function depHtml(){ const L = ((settings.dep || {}).items || []).filter(x => sameDay(x.at)).sort((p, q) => p.at - q.at); if (!L.length) return '';
+  const tot = L.reduce((s, x) => s + x.a, 0), mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+  const wk = ((settings.dep || {}).items || []).filter(x => x.at >= +mon).reduce((s, x) => s + x.a, 0);
+  return `<section class="card dep2"><h2><span class="tag"></span>Dépenses du jour</h2><p class="dtot">${eur(tot)}</p>${L.map(x => `<div class="drow2"><span>${esc(x.m)}${x.q ? `<small>${esc(x.q)}</small>` : ''}</span><b>${eur(x.a)}</b></div>`).join('')}<p class="dwk">Depuis lundi : ${eur(wk)}</p></section>`; }
 function infoHtml(){
   if (mailState === 'need') return `<section class="card info"><h2><span class="tag"></span>À savoir</h2><p class="mut" style="margin:0 0 10px">Google demande de confirmer l’accès à tes mails.</p><button class="btn ghost" data-act="gmail">Confirmer</button></section>`;
   const l = (settings.infos || []).filter(x => !x.seen);
