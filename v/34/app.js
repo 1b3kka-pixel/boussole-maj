@@ -46,6 +46,9 @@ const BELL = '<path d="M6 13.5h12l-1.5-2V9a4.5 4.5 0 0 0-9 0v2.5z" fill="none" s
 function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
   return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
   <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
+let sig = null, appV = '';
+function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
+setTimeout(sigRefresh, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sigRefresh, 800); });
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const all = () => Object.values(tasks);
@@ -62,8 +65,17 @@ const ratioTxt = r => '×' + r.toFixed(1).replace('.', ',');
 /* ---------- calendrier d'alternance + routines ---------- */
 function wkKey(d = new Date()){ const t = new Date(d); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t.toDateString(); }
 const SCHOOL = (window.PERSO && PERSO.school) || {};
+/* ---------- jours fériés (France) : calculés, aucune saisie ---------- */
+const FERIE_C = {};
+function feries(y){ if (FERIE_C[y]) return FERIE_C[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  const P = new Date(y, mo - 1, da), add = (n) => new Date(y, mo - 1, da + n), key = x => `${x.getMonth() + 1}-${x.getDate()}`, out = {};
+  [[new Date(y, 0, 1), 'Jour de l’an'], [add(1), 'Lundi de Pâques'], [new Date(y, 4, 1), 'Fête du travail'], [new Date(y, 4, 8), '8 mai'], [add(39), 'Ascension'], [add(50), 'Lundi de Pentecôte'], [new Date(y, 6, 14), '14 juillet'], [new Date(y, 7, 15), 'Assomption'], [new Date(y, 10, 1), 'Toussaint'], [new Date(y, 10, 11), '11 novembre'], [new Date(y, 11, 25), 'Noël']].forEach(([x, n]) => { out[key(x)] = n; });
+  return (FERIE_C[y] = out); }
+// Lundi de Pentecôte : souvent travaillé (journée de solidarité). PERSO.pentecote = false si ton entreprise le travaille.
+const ferie = (d = new Date()) => { const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
-  if (wd > 5) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
+  if (wd > 5 || ferie(d)) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
 const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // les jours en entreprise seulement, sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
 function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
@@ -178,7 +190,7 @@ function depSignal(r){ if (muteOn()) return; const N = Date.now(), sig = prepSig
   chime(end ? 3 : 2); if (BS.blink) BS.blink().catch(() => {}); }
 
 /* ---------- notifications (même app fermée) ---------- */
-const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
+const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', ferie: 'Demain, tu ne travailles pas. Boucle aujourd’hui ce qui doit l’être.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
 function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
@@ -197,6 +209,7 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   for (const x of allEvs()) { if (prepIds.has(x.id)) continue; const v = !x.rid && avantOf(x); if (v && v.k === 'av' && v.s < +x.s - MARGE * 60e3 - 2 * 60e3) add(v.s, MSG.avant); add(+x.s - MARGE * 60e3, x.rid ? MSG.rout15 : MSG.ev15); add(+x.s - 5 * 60e3, x.rid ? MSG.rout : MSG.ev); }
   for (let d = 1; d <= 2; d++) { const day = new Date(N + d * 864e5); for (const r of routs(day)) { const [h, m] = r.at.split(':').map(Number); day.setHours(h, m || 0, 0, 0); add(+day - MARGE * 60e3, MSG.rout15); add(+day - 5 * 60e3, MSG.rout); } }
   for (const x of (evs || []).filter(x => !x.allDay && !hidEv(x) && !sameDay(+x.s) && !prepIds.has(x.id))) { add(+x.s - MARGE * 60e3, MSG.ev15); add(+x.s - 5 * 60e3, MSG.ev); }
+  for (let k = 0; k <= 2; k++) { const d = new Date(N + k * 864e5); d.setHours(15, 0, 0, 0); const nx = new Date(+d + 864e5); if (weekMode(d) !== 'x' && ferie(nx)) add(+d, MSG.ferie); }
   list.sort((p, q) => p.at - q.at);
   const out = []; for (const x of list) { const l = out[out.length - 1]; if (l && x.at - l.at < 60e3) { if ((l.body === MSG.end && x.body === MSG.start) || (l.body === MSG.start && x.body === MSG.end)) l.body = 'Temps écoulé : c’est le moment de passer à la suite.'; continue; } out.push(x); }
   const mu = settings.mute, keep = !muteOn() ? out : mu.until === -1 ? [] : out.filter(x => x.at >= mu.until);
@@ -450,7 +463,7 @@ function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +
 function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch (e) { return false; } }
 function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
   const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
-  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
+  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${ferie(d) ? 'Férié · ' + ferie(d) : m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
   ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}</section></div>`; }
 function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.width / 2; let best = 0, bd = 1e9; const items = [...c.children];
   items.forEach((el, i) => { const b = el.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
@@ -468,10 +481,17 @@ function pageFocus(){ pfT = 0; const els = [document.querySelector('#scr'), ...d
   pfCur = best; document.body.classList.add('pfocus'); for (const el of els) { const on = el === best; if (el.classList.contains('infocus') !== on) el.classList.toggle('infocus', on); } }
 addEventListener('scroll', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); }, {passive: true});
 addEventListener('resize', () => { if (!pfT) pfT = requestAnimationFrame(pageFocus); });
+// Prochain jour férié en semaine (14 jours) et le dernier jour travaillé avant : ce qui compte pour anticiper.
+function ferieNext(){ const n = new Date(); n.setHours(12, 0, 0, 0);
+  for (let i = 0; i < 15; i++) { const d = new Date(+n + i * 864e5), wd = d.getDay(); if (wd === 0 || wd === 6 || !ferie(d)) continue;
+    let last = null; for (let k = 1; k < 10; k++) { const p = new Date(+d - k * 864e5); if (+p < +n - 864e5 / 2) break; if (weekMode(p) !== 'x') { last = p; break; } }
+    return {d, n: ferie(d), last}; } return null; }
+function ferieHtml(){ const F = ferieNext(); if (!F) return ''; const j = x => x.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric'});
+  return `<p class="fer"><b>${j(F.d).replace(/^./, c => c.toUpperCase())} : férié</b> (${esc(F.n)}).${F.last ? ` ${sameDay(+F.last) ? 'Aujourd’hui, c’est ton dernier jour avant' : 'Ton dernier jour avant, c’est ' + j(F.last)} : boucle ce qui doit l’être.` : ''}</p>`; }
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
   const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
-  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div></section>`; }
+  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${ferie(d) ? ' fer' : ''}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? 'férié' : m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div>${ferieHtml()}</section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
@@ -540,7 +560,7 @@ function settingsHtml(){
   ${stLine(!PRIMOK() ? null : primState === 'auth' ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : 'Trajets en temps réel reliés (Île-de-France)')}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
-  <p class="mut" style="font-size:12px;margin:2px 0 6px">Mise à jour n° ${window.BS_WEB_V || 1}</p>
+  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
   ${stLine(lastBackup ? true : null, lastBackup ? `Sauvegardé il y a ${fmtD(Math.max(1, (Date.now() - lastBackup) / 60000))} : historique et à venir` : 'Sauvegarde : sur le téléphone uniquement')}${restored ? stLine(true, 'Tes données ont été récupérées depuis la sauvegarde.') : ''}</div>
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
@@ -595,6 +615,7 @@ document.addEventListener('click', e => {
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
+  if (act === 'sigset') { BS.openSetting && BS.openSetting(b.dataset.w); return; }
   if (act === 'test') { BS.testNotif().then(ok => { if (!ok) alertLine('Les notifications marchent seulement dans l’app installée.'); }); return; }
   if (act === 'exact') { import_exact(); return; }
   if (act === 'cal') { loadCal(); loadGTasks(); setTimeout(() => loadMail(true), 1500); return; }
@@ -746,7 +767,7 @@ async function lifeTasks(){
   if (!AI() || aiBusy || lifeBusy || !evs) return;
   const n = new Date(), evl = evs.filter(x => +x.e > +n && +x.s < +n + 8 * 864e5).slice(0, 40), key = 'f2|' + today() + '|' + evl.map(x => x.id).join(',');
   if (settings.lifeKey === key) return;
-  const days = [...Array(7)].map((_, i) => { const d = new Date(+n + i * 864e5); return `${d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})} : ${({ecole: 'école', travail: 'travail', x: 'week-end'})[weekMode(d)]}`; }).join('\n');
+  const days = [...Array(7)].map((_, i) => { const d = new Date(+n + i * 864e5); return `${d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})} : ${ferie(d) ? 'jour férié (' + ferie(d) + '), elle ne travaille pas' : ({ecole: 'école', travail: 'travail', x: 'week-end'})[weekMode(d)]}`; }).join('\n');
   const open = all().filter(t => t.status !== 'done').map(t => { const e = t.src && t.src.startsWith('bday:') ? evl.find(x => x.id === t.src.slice(5)) : t.src && t.src.startsWith('life:') ? evl.find(x => x.id && t.src.slice(5).startsWith(String(x.id))) : null; return e ? {titre: t.title, pour_le_rendez_vous: e.id} : {titre: t.title}; });
   const prompt = `Tu aides une personne (${PRF.qui}) qui a du mal à anticiper. Nous sommes le ${n.toLocaleString('fr-FR')}.
 Rythme des 7 prochains jours :
