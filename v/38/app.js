@@ -47,7 +47,7 @@ function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
   return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
   <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
 let sig = null, appV = '';
-function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
+function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (r && r.v >= 3 && BS.setSigStyle) BS.setSigStyle(settings.sigStyle || 1); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
 setTimeout(sigRefresh, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sigRefresh, 800); });
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -143,7 +143,7 @@ const STEPC = ['#a8d5c2', '#9cc3e6', '#b6a9e8', '#f3c77b', '#f4b8a8', '#c9dba4']
 let live = LS.get('bs_live') || {}, liveBusy = false;
 async function liveTrips(){
   if (!PRIMOK() || liveBusy || !BS.trajet || !evs) return; const N = Date.now(); liveBusy = true;
-  try { for (const x of evs) { const p = (settings.prep || {})[x.id]; if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 90 * MIN || N > r.dep) continue;
+  try { for (const x of evs) { const p = prepOf(x); if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 90 * MIN || N > r.dep) continue;
       const o = live[x.id], age = o ? N - o.at : Infinity; if (age < (N >= r.start ? 5 : 15) * MIN) continue;
       let t = null; try { t = await BS.trajet({ prim: settings.prim }, x.loc, +x.s); } catch (e) { if (e && e.code === 'auth') { primState = 'auth'; break; } }
       if (t && t.min) { const before = r.dep; live[x.id] = {...t, prev: p.trajet}; primState = 'ok'; LS.set('bs_live', live); const nr = prepFor(x); if (Math.abs(nr.dep - before) >= 3 * MIN) syncNotifs(); }
@@ -153,7 +153,14 @@ let primState = null;
 function liveLine(r){ const v = r.lv; if (!v) return ''; const more = v.prev ? v.min - v.prev : 0;
   if (v.dis && v.dis.length) return `<span class="warn">${esc(v.dis.join(', '))} perturbé${v.dis.length > 1 ? 's' : ''}${more >= 3 ? ` : pars ${fmtD(more)} plus tôt` : ''}</span>`;
   return `${esc((v.lines || []).join(' puis ') || 'Trajet')} · ${fmtD(v.min)} en ce moment`; }
-function prepFor(x){ const p = (settings.prep || {})[x.id]; if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
+const SOCIAL_RE = /d[îi]ner|soir[ée]e|anniv|ap[ée]ro|brunch|d[ée]j(eu|\b)|resto|restaurant|f[êe]te|mariage|bapt[êe]me|famille|maman|papa|m[èe]re|p[èe]re|s[œo]eur|fr[èe]re|tante|oncle|cousin|grand-?m[èe]re|amie?s?\b|copine|copain|verre|cin[ée]|th[ée][âa]tre|concert|date\b|rendez-vous avec|chez /i;
+const SOCIAL_ET = [{n: 'Choisir ta tenue', m: 15}, {n: 'La douche', m: 30}, {n: 'Les cheveux', m: 30}, {n: 'Le maquillage', m: 25}, {n: 'T’habiller', m: 15}, {n: 'Prendre tes affaires', m: 5}];
+function prepOf(x){ let p = (settings.prep || {})[x.id];
+  if (!p && !x.allDay && !x.rid && SOCIAL_RE.test(x.title || '')) p = {sortie: true, social: true, trajet: 35, etapes: SOCIAL_ET, affaires: ['Clés', 'Téléphone'], veille: null, avant: 'Te préparer pour ' + String(x.title || '').slice(0, 40), am: null};
+  if (p && p.sortie && (p.social || (p.social === undefined && SOCIAL_RE.test(x.title || '')))) { const tot = (p.etapes || []).reduce((a, e) => a + e.m, 0);
+    if (tot < 120) { const et = tot >= 30 ? p.etapes.map(e => ({n: e.n, m: Math.round(e.m * 120 / tot)})) : SOCIAL_ET; p = {...p, social: true, etapes: et}; } }
+  return p; }
+function prepFor(x){ const p = prepOf(x); if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
   const lv = live[x.id] && Date.now() - live[x.id].at < 45 * MIN && live[x.id].min ? live[x.id] : null, tr = lv ? lv.min + 5 : (p.trajet || 0);
   const s = +x.s, dep = s - tr * MIN, et = p.etapes && p.etapes.length ? p.etapes : [{n: 'Te préparer', m: 15}];
   let at = dep - et.reduce((a, e) => a + e.m, 0) * MIN;
@@ -162,12 +169,12 @@ function prepFor(x){ const p = (settings.prep || {})[x.id]; if (!p || !p.sortie 
 // Règle de Boussole : on n'affiche jamais l'événement lui-même, seulement ce qu'il faut faire AVANT, pour y arriver.
 function avantOf(x){ if (!x) return null; const N = Date.now();
   if (x.rid) { const r = ROUT.find(z => z.id === x.rid); return r && r.avant ? {n: r.avant, s: +x.s - (r.am || 15) * MIN, e: +x.s, k: 'rout'} : null; }
-  const p = (settings.prep || {})[x.id]; if (!p) return null;
+  const p = prepOf(x); if (!p) return x.allDay || x.rid || +x.s < Date.now() ? null : {n: 'Te préparer pour ' + String(x.title || '').slice(0, 40), s: +x.s - 60 * MIN, e: +x.s, k: 'av'};
   const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep};
   if (p.sortie || !p.avant) return null;
   const m = Math.max(5, Math.min(120, p.am || 15)); return {n: p.avant, s: +x.s - m * MIN, e: +x.s, k: 'av'}; }
 function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < Math.min(r.dep + 5 * MIN, +x.s)) return r; } return null; }
-function prepSignals(r){ const out = []; for (let t = r.start; t < r.dep - 2 * MIN; t += 5 * MIN) out.push(t); out.push(r.dep); return out; }
+function prepSignals(r){ const out = new Set(); for (const st of r.steps) if (st.s < r.dep - 2 * MIN) out.add(st.s); for (let t = r.dep - 15 * MIN; t < r.dep - 2 * MIN; t += 5 * MIN) if (t >= r.start) out.add(t); out.add(r.dep); return [...out].sort((a, b) => a - b); }
 const stepAt = (r, t) => r.steps.find(s => t >= s.s && t < s.e) || r.steps[r.steps.length - 1];
 const objsHtml = r => r.objs.map(o => `<span class="obj">${esc(o)}</span>`).join('');
 function departHtml(){ return `<section class="card dep"><div class="dcol"><svg id="dcol" viewBox="0 0 70 440" preserveAspectRatio="none" aria-hidden="true"></svg><div class="dside"><p class="dsay" id="dsay"></p><p class="dsub" id="dsub"></p><p class="dlive" id="dlive"></p><div class="objs" id="dobj"></div></div></div><div class="dov" id="dov"></div></section>`; }
@@ -199,11 +206,12 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   for (const x of (evs || [])) { const r = prepFor(x); if (!r) continue; prepIds.add(x.id); const sg = prepSignals(r);
     sg.forEach((t, i) => { const end = t >= r.dep, st = stepAt(r, t), left = fmtD(Math.round((r.dep - t) / MIN));
       add(t, end ? `C’est l’heure de partir. ${r.objs.join(', ')}.` : i === 0 ? `C’est le moment de te préparer : ${st.n.toLowerCase()}. Départ dans ${left}.` : `${st.s === t ? 'Maintenant' : 'Toujours'} : ${st.n.toLowerCase()}. Départ dans ${left}.`, end ? 'dep10' : 'dep' + Math.min(9, i + 1)); });
+    if (r.steps.length) add(r.start - 30 * MIN, 'Dans 30 minutes, tu commences à te préparer.');
     if (r.p.veille) { const v = new Date(+x.s - 864e5); v.setHours(21, 30, 0, 0); if (+v < r.start) add(+v, r.p.veille); } }
   const P = planOn();
   if (P) for (const b of sched(P)) { if (b.t.status === 'done') continue; add(b.s, MSG.start); if (b.e - b.s >= 25 * 60e3) add(b.e - MARGE * 60e3, MSG.marge); if (b.e - b.s >= 10 * 60e3) add(b.e - 5 * 60e3, MSG.five); add(b.e, MSG.end); }
   for (const t of all()) if (t.msg && t.sendAt && t.status !== 'done') add(t.sendAt, MSG.send, null, t.msg);
-  for (const t of fondTasks()) if (t.status === 'todo') for (const x of (t.slots || [])) { add(x.s - 5 * 60e3, MSG.fond5); add(x.s, MSG.fond); }
+  for (const t of slotTasks()) if (t.status === 'todo') for (const x of (t.slots || [])) { add(x.s - 5 * 60e3, MSG.fond5); add(x.s, MSG.fond); }
   const a = active();
   if (a && a.runAt) { const end = a.runAt + (a.dur || a.est || 15) * 60e3 - (a.acc || 0); if ((a.dur || a.est || 15) >= 25) add(end - MARGE * 60e3, MSG.marge); if ((a.dur || a.est || 15) >= 10) add(end - 5 * 60e3, MSG.five); add(end, MSG.end); }
   for (const x of allEvs()) { if (prepIds.has(x.id)) continue; const v = !x.rid && avantOf(x); if (v && v.k === 'av' && v.s < +x.s - MARGE * 60e3 - 2 * 60e3) add(v.s, MSG.avant); add(+x.s - MARGE * 60e3, x.rid ? MSG.rout15 : MSG.ev15); add(+x.s - 5 * 60e3, x.rid ? MSG.rout : MSG.ev); }
@@ -360,6 +368,7 @@ const nrgAt = ts => { const d = new Date(ts), c = nrgCurve(), h = d.getHours(), 
 const nrgSpan = (a, b) => { let s = 0, k = 0; for (let t = a; t < b; t += 15 * MIN) { s += nrgAt(t); k++; } return k ? s / k : nrgAt(a); };
 const FOND_WIN = {travail: [['09:00', '12:30'], ['13:30', '17:00']], ecole: [['18:00', '20:00']], x: [['10:00', '12:30'], ['14:00', '18:00']]};
 function fondTasks(){ return all().filter(t => t.fond && t.status !== 'done'); }
+function slotTasks(){ return all().filter(t => (t.fond || t.fixe) && t.status !== 'done'); }
 function stepsOf(t){ const st = [{n: shortT(t), m: t.pres || /pr[ée]sent|r[ée]union|slides|pitch|diapo/i.test(t.title || '') ? 60 : t.est || 60}];
   return st.slice(0, 3).map(x => ({n: String(x.n || '').slice(0, 40) || shortT(t), m: Math.max(30, Math.min(150, Math.round((Number(x.m) || 60) / 30) * 30))})); }
 function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due || 9e15) - (b.due || 9e15)); if (!L.length) return;
@@ -378,7 +387,7 @@ function planFond(){ const N = Date.now(), L = fondTasks().sort((a, b) => (a.due
       if (sl) { out.push(sl); if (sl.e > N) busy.push([sl.s, sl.e]); prev = Math.max(prev, sl.e); } });
     if (JSON.stringify(out) !== JSON.stringify(old)) { const nt = {...t, slots: out}; delete nt.slot; tasks[t.id] = nt; ch = true; } }
   if (ch) { saveTasks(); syncNotifs(); } }
-function fondNow(){ const N = Date.now(); for (const t of fondTasks()) { if (t.status !== 'todo' || skip.includes(t.id) || t.after > N) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
+function fondNow(){ const N = Date.now(); for (const t of slotTasks()) { if (t.status !== 'todo' || skip.includes(t.id) || t.after > N) continue; const sl = (t.slots || []).find(x => x.s <= N && N < x.e); if (sl) return {t, sl}; } return null; }
 function evOfTask(t){ const N = Date.now(), L = (evs || []).filter(x => +x.e > N);
   if (t.src && t.src.startsWith('bday:')) { const e = L.find(x => x.id === t.src.slice(5)); if (e) return e; }
   if (t.src && t.src.startsWith('life:')) { const k = t.src.slice(5), e = L.filter(x => x.id && k.startsWith(String(x.id))).sort((a, b) => String(b.id).length - String(a.id).length)[0]; if (e) return e; }
@@ -456,7 +465,7 @@ function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +
     for (const sl of (t.slots || [])) if (inD(sl.s)) out.push({at: sl.s, t: `${hmw(sl.s)} – ${hmw(sl.e)}`, n: t.title, k: 'fond'});
     if (t.msg && t.sendAt && inD(t.sendAt)) out.push({at: t.sendAt, t: hmw(t.sendAt), n: t.title, k: 'msg'});
     else if (t.msg && !t.sendAt && inD(+msgDay(t)) && !sameDay(Date.now()) ) out.push({at: A + 1, t: 'Dans la journée', n: t.title, k: 'msg'});
-    else if (t.due && inD(t.due) && !t.fond && !t.msg) out.push({at: t.due, t: 'Échéance', n: t.title, k: 'due'});
+    else if (t.due && inD(t.due) && !t.fond && !t.fixe && !t.msg) out.push({at: t.due, t: 'Échéance', n: t.title, k: 'due'});
     else if (sameDay(A + 12 * 3600e3) && !(t.after > Date.now()) && !t.fond && !t.msg && qOf(t) === 0) out.push({at: A + 2, t: 'Aujourd’hui', n: t.title, k: 'hot'});
     if (t.msg && !t.sendAt && sameDay(A + 12 * 3600e3) && inD(+msgDay(t))) out.push({at: A + 1, t: 'Aujourd’hui', n: t.title, k: 'msg'}); }
   return out.sort((p, q) => p.at - q.at); }
@@ -488,10 +497,12 @@ function ferieNext(){ const n = new Date(); n.setHours(12, 0, 0, 0);
     return {d, n: ferie(d), last}; } return null; }
 function ferieHtml(){ const F = ferieNext(); if (!F) return ''; const j = x => x.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric'});
   return `<p class="fer"><b>${j(F.d).replace(/^./, c => c.toUpperCase())} : férié</b> (${esc(F.n)}).${F.last ? ` ${sameDay(+F.last) ? 'Aujourd’hui, c’est ton dernier jour avant' : 'Ton dernier jour avant, c’est ' + j(F.last)} : boucle ce qui doit l’être.` : ''}</p>`; }
-function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7;
-  const mon = new Date(+base - dow * 864e5 + (dow >= 5 ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
-  const lbl = dow >= 5 ? 'La semaine prochaine' : 'Cette semaine', t = n.toDateString();
-  return `<section class="card wk"><h2><span class="tag"></span>${lbl}</h2><div class="wkd">${days.map(d => { const m = weekMode(d); return `<div class="${m}${ferie(d) ? ' fer' : ''}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? 'férié' : m === 'ecole' ? 'école' : 'entreprise'}</small></div>`; }).join('')}</div>${ferieHtml()}</section>`; }
+function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7, t = n.toDateString(), we = dow >= 5;
+  const mon0 = new Date(+base - dow * 864e5), mon = new Date(+mon0 + (we ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
+  const wkn = [5, 6].map(i => new Date(+mon0 + i * 864e5)).filter(d => d.toDateString() === t || +d > +n);
+  const tile = d => { const m = weekMode(d); return `<div class="${m}${ferie(d) ? ' fer' : ''}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? 'férié' : m === 'ecole' ? 'école' : m === 'x' ? 'week-end' : 'entreprise'}</small></div>`; };
+  const weRow = wkn.length ? `<div class="wkd wke">${wkn.map(tile).join('')}</div>` : '';
+  return `<section class="card wk"><h2><span class="tag"></span>${we ? 'Ce week-end' : 'Cette semaine'}</h2>${we ? weRow + '<p class="wkl">La semaine prochaine</p>' : ''}<div class="wkd">${days.map(tile).join('')}</div>${we ? '' : weRow}${ferieHtml()}</section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
@@ -520,7 +531,7 @@ function chipsHtml(o){
   EST.map(m => `<button class="chip ${o.est === m ? 'on' : ''}" data-act="set" data-f="est" data-v="${m}">${fmtD(m)}</button>`).join('') +
   `<span class="sep"></span><button class="chip imp ${o.imp ? 'on' : ''}" data-act="set" data-f="imp">Important</button><button class="chip urg ${o.urg ? 'on' : ''}" data-act="set" data-f="urg">Urgent</button>`; }
 function rowHtml(t, done){ const o = openId === t.id;
-  return `<div data-id="${t.id}" class="pr" style="--q:transparent"><div class="row">${!done && qOf(t) === 0 ? '<i class="dot hot" title="Urgent et important"></i>' : ''}<button class="ttl" data-act="open">${esc(t.title)}${!done && t.after > Date.now() ? '<small class="sl">Reporté à demain</small>' : ''}${!done && t.msg && t.sendAt && t.sendAt > Date.now() ? `<small class="sl">Envoi programmé : ${slotDay(t.sendAt)} ${hmw(t.sendAt)}</small>` : ''}${!done && t.fond && t.slots ? t.slots.filter(x => x.e > Date.now()).map(x => `<small class="sl">Créneau réservé : ${slotTxt(x)}</small>`).join('') : ''}</button>
+  return `<div data-id="${t.id}" class="pr" style="--q:transparent"><div class="row">${!done && qOf(t) === 0 ? '<i class="dot hot" title="Urgent et important"></i>' : ''}<button class="ttl" data-act="open">${esc(t.title)}${!done && t.after > Date.now() ? '<small class="sl">Reporté à demain</small>' : ''}${!done && t.msg && t.sendAt && t.sendAt > Date.now() ? `<small class="sl">Envoi programmé : ${slotDay(t.sendAt)} ${hmw(t.sendAt)}</small>` : ''}${!done && (t.fond || t.fixe) && t.slots ? t.slots.filter(x => x.e > Date.now()).map(x => `<small class="sl">${t.fixe ? 'Prévu' : 'Créneau réservé'} : ${slotTxt(x)}</small>`).join('') : ''}</button>
   ${done ? `<button class="ib" data-act="undo" aria-label="Remettre à faire">${IC.undo}</button>` : `${t.after > Date.now() ? '' : '<button class="tmw" data-act="tomorrow">Demain</button>'}<button class="ck" data-act="done" aria-label="Fait"></button>`}</div>
   ${o ? `<div class="edit">${t.why ? `<p class="mut" style="font-size:13px;margin:0 0 4px">${esc(t.why)}</p>` : ''}${t.msg ? `<p class="mut" style="font-size:13.5px;margin:6px 0">« ${esc(t.msg)} »</p>${waBtn(t.msg, 'lnk')}${done ? '' : `<div class="sched"><span>Programmer l’envoi ${sendDay(t)} à</span><input class="hh" data-schedin="${t.id}" inputmode="numeric" placeholder="ex. 16:52" value="${esc(schedDraft[t.id] != null ? schedDraft[t.id] : t.sendAt ? hm(t.sendAt) : '')}" maxlength="6"><button class="chip on" data-act="sched">OK</button></div>${schedErr[t.id] ? `<p class="warn" style="font-size:13px;margin:0 0 6px">${esc(schedErr[t.id])}</p>` : ''}${t.sendAt ? '<button class="lnk" data-act="unsched">Annuler l’envoi programmé</button>' : ''}`}` : ''}${done ? '' : '<button class="lnk" data-act="start">Commencer</button>'}<button class="del" data-act="del">Supprimer</button></div>` : ''}</div>`; }
 function renderList(){
@@ -560,7 +571,7 @@ function settingsHtml(){
   ${stLine(!PRIMOK() ? null : primState === 'auth' ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : 'Trajets en temps réel reliés (Île-de-France)')}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
-  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
+  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].map((n, i) => `<button class="chip${(settings.sigStyle || 1) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
   ${stLine(lastBackup ? true : null, lastBackup ? `Sauvegardé il y a ${fmtD(Math.max(1, (Date.now() - lastBackup) / 60000))} : historique et à venir` : 'Sauvegarde : sur le téléphone uniquement')}${restored ? stLine(true, 'Tes données ont été récupérées depuis la sauvegarde.') : ''}</div>
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
@@ -615,6 +626,7 @@ document.addEventListener('click', e => {
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
+  if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
   if (act === 'sigset') { BS.openSetting && BS.openSetting(b.dataset.w); return; }
   if (act === 'test') { BS.testNotif().then(ok => { if (!ok) alertLine('Les notifications marchent seulement dans l’app installée.'); }); return; }
   if (act === 'exact') { import_exact(); return; }
@@ -633,7 +645,7 @@ document.addEventListener('click', e => {
   if (act === 'plus5' && a) { put({...a, dur: (a.dur || a.est || 15) + 5}); return; }
   if (act === 'finish' && a) { const el = elapsed(a); nrgLog(Date.now() - el, Math.min(1, (a.est || 15) * 60000 / Math.max(60000, el))); put({...a, status: 'done', acc: el, runAt: null, real: Math.max(1, Math.round(el / 60000)), doneAt: Date.now()}); return; }
   if (act === 'tomorrow' && t) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0); const nt = {...t, after: +d, status: 'todo', runAt: null};
-    if (nt.due && nt.due < +d + 864e5 && (!nt.fond || nt.due < Date.now())) nt.due = Math.max(nt.due + 864e5, +d + 18 * 3600e3); if (nt.slots) nt.slots = nt.slots.filter(x => x.e <= Date.now()); if (nt.sendAt && nt.sendAt < +d) nt.sendAt += 864e5;
+    if (nt.due && nt.due < +d + 864e5 && (!nt.fond || nt.due < Date.now())) nt.due = Math.max(nt.due + 864e5, +d + 18 * 3600e3); if (nt.slots) nt.slots = nt.fixe ? nt.slots.map(x => x.e > Date.now() ? {...x, s: Math.max(x.s, +d + 19 * 3600e3), e: Math.max(x.s, +d + 19 * 3600e3) + (x.e - x.s)} : x) : nt.slots.filter(x => x.e <= Date.now()); if (nt.sendAt && nt.sendAt < +d) nt.sendAt += 864e5;
     skip = skip.filter(i => i !== t.id); put(nt); planFond(); syncNotifs(); return; }
   if (act === 'later' && a) { put({...a, status: 'todo', acc: elapsed(a), runAt: null, dur: null}); return; }
   if (!t) return;
@@ -747,7 +759,7 @@ ${JSON.stringify(list.map(t => t.due ? {id: t.id, titre: t.title, echeance: new 
 Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","ctx":"pro","est":15,"imp":true,"urg":false,"fond":false,"pres":false,"tete":true,"court":"...","why":"..."}]`;
   try { const arr = await BS.askJson(settings.key, prompt);
     for (const r of arr) { const t = r && tasks[r.id]; if (!t || (t.ai === 'manual' && !full)) continue;
-      const fd = !!r.fond || !!t.fond, est = Math.max(fd ? 60 : 0, EST.includes(Number(r.est)) ? Number(r.est) : (t.est || 15)), soon = fd && (!t.due || t.due < Date.now() + 8 * 864e5);
+      const fd = !t.fixe && (!!r.fond || !!t.fond), est = Math.max(fd ? 60 : 0, EST.includes(Number(r.est)) ? Number(r.est) : (t.est || 15)), soon = fd && (!t.due || t.due < Date.now() + 8 * 864e5);
       tasks[t.id] = {...t, tete: typeof r.tete === 'boolean' ? r.tete : t.tete, fond: fd, ...(fd && r.pres ? {pres: true} : {}), ctx: r.ctx === 'perso' ? 'perso' : 'pro', est, dur: t.status === 'doing' ? t.dur : est, imp: !!r.imp || soon, urg: !!r.urg, why: String(r.why || '').slice(0, 140), short: String(r.court || '').slice(0, 40) || t.short, ai: 'claude'}; }
     saveTasks(); settings = {...settings, rankDay: today()}; LS.set('bs_settings', settings); backup(); aiMsg = ''; }
   catch (err) { aiMsg = errTxt(BS.claudeErr(err)); }
@@ -762,10 +774,19 @@ function bdayTasks(){ if (!evs) return; const N = Date.now(), have = new Set([..
       msg: `Joyeux anniversaire ${nm} ! Je te souhaite une magnifique journée, pleine de belles surprises. Je pense fort à toi.`}; have.add(k); add++; }
   if (add) { settings = {...settings, auto: [...have].filter(k => k.startsWith('bday:') || (settings.auto || []).includes(k)).slice(-300)}; LS.set('bs_settings', settings); saveTasks(); render(); } }
 let lifeBusy = false;
+// Place une action en amont à un moment libre : l'heure proposée si possible, sinon un soir libre avant le rendez-vous.
+function placeAmont(want, min, lim){ const N = Date.now(), dur = min * MIN, from = Math.ceil((N + 20 * MIN) / (15 * MIN)) * 15 * MIN;
+  const busy = [...allEvs().filter(x => !x.allDay && +x.e > N).map(x => [+x.s - 15 * MIN, +x.e + 15 * MIN]), ...slotTasks().flatMap(t => (t.slots || []).map(z => [z.s, z.e]))];
+  const ok = s => { if (s < from || s + dur > lim) return false; const d = new Date(s), md = weekMode(d), h = d.getHours() + d.getMinutes() / 60, he = h + min / 60;
+    if (h < 7.5 || he > 22) return false; if ((md === 'travail' || md === 'ecole') && h < 17.5 && he > 8.5) return false; return !busy.some(([a, b]) => s < b && s + dur > a); };
+  if (want && ok(want)) return {s: want, e: want + dur};
+  const w0 = want || lim - 864e5; for (const i of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) { const d = new Date(w0 + i * 864e5); for (const hh of [19.5, 18.5, 20.5, 10, 14]) { d.setHours(Math.floor(hh), hh % 1 ? 30 : 0, 0, 0); if (ok(+d)) return {s: +d, e: +d + dur}; } }
+  for (let s = from; s + dur <= lim; s += 30 * MIN) if (ok(s)) return {s, e: s + dur};
+  return null; }
 async function lifeTasks(){
   try { bdayTasks(); } catch (e) {}
   if (!AI() || aiBusy || lifeBusy || !evs) return;
-  const n = new Date(), evl = evs.filter(x => +x.e > +n && +x.s < +n + 8 * 864e5).slice(0, 40), key = 'f2|' + today() + '|' + evl.map(x => x.id).join(',');
+  const n = new Date(), evl = evs.filter(x => +x.e > +n && +x.s < +n + 8 * 864e5).slice(0, 40), key = 'f3|' + today() + '|' + evl.map(x => x.id).join(',');
   if (settings.lifeKey === key) return;
   const days = [...Array(7)].map((_, i) => { const d = new Date(+n + i * 864e5); return `${d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})} : ${ferie(d) ? 'jour férié (' + ferie(d) + '), elle ne travaille pas' : ({ecole: 'école', travail: 'travail', x: 'week-end'})[weekMode(d)]}`; }).join('\n');
   const open = all().filter(t => t.status !== 'done').map(t => { const e = t.src && t.src.startsWith('bday:') ? evl.find(x => x.id === t.src.slice(5)) : t.src && t.src.startsWith('life:') ? evl.find(x => x.id && t.src.slice(5).startsWith(String(x.id))) : null; return e ? {titre: t.title, pour_le_rendez_vous: e.id} : {titre: t.title}; });
@@ -775,18 +796,21 @@ ${days}
 Rendez-vous à venir (JSON) : ${JSON.stringify(evl.map(x => ({id: x.id, titre: x.title, lieu: x.loc, journee_entiere: !!x.allDay, debut: new Date(x.s).toLocaleString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})})))}
 Tâches déjà dans sa liste : ${JSON.stringify(open)}
 
-Propose UNIQUEMENT les tâches concrètes qu'elle doit vraiment faire pour sa vie à venir, déduites de ces éléments. Exemples valables : anniversaire (« Anniv X », « Happy birthday », etc.) → « Envoyer un message à Anne », à proposer DÈS MAINTENANT si l'anniversaire est aujourd'hui, demain ou après-demain (le message sera envoyé le jour J) ou « Trouver un cadeau pour Anne » (quelques jours avant si c'est un proche) ; voyage → « Imprimer / télécharger le billet » ; rendu ou examen d'école → « Réviser / finir le rendu » ; TRAVAIL DE FOND : réunion où elle présente ou doit apporter un sujet, réunion produit, sprint review, atelier, point avec le manager, présentation, oral, rendu ou examen → « Préparer … » avec fond = true, propose-la DÈS MAINTENANT si l'événement est dans les 7 prochains jours (elle a besoin d'une semaine d'avance et d'un vrai créneau de travail), minutes = temps réaliste de préparation concentrée (60, 90 ou 120). Pas de tâche pour se préparer, prendre ses affaires ou y penser la veille avant un rendez-vous : c'est géré à part. N'invente rien pour les sorties simples (brunch, restaurant, café, verre). Pas de doublon : une tâche existe déjà seulement si elle est liée au MÊME rendez-vous (même id). Deux rendez-vous différents (par exemple deux anniversaires de deux personnes qui ont le même prénom) donnent deux tâches distinctes ; dans le titre, reprends la personne telle qu'elle est écrite dans le rendez-vous (ex. « grande Anna ») pour les distinguer. Maximum 6 tâches. Si rien n'est utile, renvoie [].
+Elle sait ce qu'elle doit faire mais n'a AUCUNE notion du temps : elle oublie tout ce qu'un rendez-vous implique en amont, et combien de temps ça prend. Ton rôle : anticiper à sa place. Pour chaque rendez-vous, demande-toi « qu'est-ce que ça implique AVANT, et quand faut-il s'y mettre pour que ce soit prêt à temps ? », puis propose UNIQUEMENT les actions concrètes vraiment utiles. Exemples : anniversaire (« Anniv X », « Happy birthday », etc.) → « Envoyer un message à Anne », à proposer DÈS MAINTENANT si l'anniversaire est aujourd'hui, demain ou après-demain (le message sera envoyé le jour J) ; anniversaire ou fête d'un proche → « Trouver un cadeau pour Anne » (3 à 5 jours avant) ; dîner ou fête où elle apporte quelque chose → « Acheter une bouteille / un dessert » (la veille) ; elle reçoit chez elle → « Faire les courses pour le dîner » (la veille), « Ranger l'appartement » (la veille ou le matin) ; soirée habillée, mariage, entretien → « Préparer et repasser ta tenue » (la veille au soir) ; voyage, week-end → « Réserver le billet » (au plus tôt), « Télécharger le billet », « Faire ta valise » (la veille au soir) ; médecin → « Retrouver ta carte Vitale et ton ordonnance » (la veille) ; démarche administrative → « Rassembler les papiers » (2 jours avant) ; rendu ou examen d'école → « Réviser / finir le rendu » ; TRAVAIL DE FOND : réunion où elle présente ou doit apporter un sujet, réunion produit, sprint review, atelier, point avec le manager, présentation, oral, rendu ou examen → « Préparer … » avec fond = true, propose-la DÈS MAINTENANT si l'événement est dans les 7 prochains jours (elle a besoin d'une semaine d'avance et d'un vrai créneau de travail), minutes = temps réaliste de préparation concentrée (60, 90 ou 120). Pas de tâche pour se doucher, s'habiller, prendre ses affaires ou partir le jour même : c'est géré à part. Rien d'inutile pour un simple café ou un verre. Pas de doublon : une tâche existe déjà seulement si elle est liée au MÊME rendez-vous (même id) et a le même but. Deux rendez-vous différents (par exemple deux anniversaires de deux personnes qui ont le même prénom) donnent deux tâches distinctes ; dans le titre, reprends la personne telle qu'elle est écrite dans le rendez-vous (ex. « grande Anna ») pour les distinguer. Maximum 8 tâches. Si rien n'est utile, renvoie [].
 Pour chaque tâche : key = identifiant stable (id du rendez-vous + "-" + mot-clé), title = action courte (max 60 caractères, sans date chiffrée).
 Si la tâche consiste à envoyer un message à quelqu’un, ajoute msg = un message court, chaleureux et naturel en français, tutoiement, prêt à envoyer (max 200 caractères), sinon msg = null.
-Pour toute tâche liée à un rendez-vous, ev = id de ce rendez-vous, sinon null. Pour les tâches qui ne sont pas du travail de fond : fond = false, minutes = null.
-Réponds UNIQUEMENT par un tableau JSON : [{"key":"...","title":"...","msg":null,"fond":false,"ev":null,"minutes":null}]`;
+Pour toute tâche liée à un rendez-vous, ev = id de ce rendez-vous, sinon null. Pour les tâches qui ne sont pas du travail de fond : fond = false ; minutes = durée réaliste et généreuse (5 à 120) ; quand = le moment où elle doit le faire, {"jour": nombre de jours à partir d'aujourd'hui (0 = aujourd'hui), "heure": "HH:MM"}, choisi dans son temps libre (jamais pendant le travail ou l'école, plutôt le soir vers 19 h ou le week-end, jamais après 21 h 30), assez tôt pour que ce soit prêt avant le rendez-vous ; pour un message d'anniversaire, quand = null.
+Réponds UNIQUEMENT par un tableau JSON : [{"key":"...","title":"...","msg":null,"fond":false,"ev":null,"minutes":30,"quand":{"jour":1,"heure":"19:00"}}]`;
   lifeBusy = true;
   try { const arr = await BS.askJson(settings.key, prompt);
     const done = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]); let add = 0;
-    for (const x of arr.slice(0, 6)) { const evx = evl.find(e => e.id === (x && x.ev)) || null, k = 'life:' + (evx ? evx.id + '|' : '') + String(x && x.key || '').slice(0, 80), ti = String(x && x.title || '').trim().slice(0, 120); if (!ti || done.has(k)) continue;
+    for (const x of arr.slice(0, 8)) { const evx = evl.find(e => e.id === (x && x.ev)) || null, k = 'life:' + (evx ? evx.id + '|' : '') + String(x && x.key || '').slice(0, 80), ti = String(x && x.title || '').trim().slice(0, 120); if (!ti || done.has(k)) continue;
       if (evx && /message|écri|souhait|whatsapp/i.test(ti) && all().some(t => t.src === 'bday:' + evx.id)) continue;
       const fd = !!x.fond, mn = [60, 90, 120].includes(Number(x.minutes)) ? Number(x.minutes) : 90;
-      const id = newId(); tasks[id] = {id, title: ti, ctx: fd ? 'pro' : 'perso', est: fd ? mn : 5, imp: fd, urg: false, status: 'todo', created: Date.now(), acc: 0, src: k, ai: null, msg: x.msg ? String(x.msg).slice(0, 300) : null, ...(evx && !fd ? {due: +evx.s} : {}), ...(fd ? {fond: true, pres: true, due: evx ? +evx.s : Date.now() + 7 * 864e5} : {})}; done.add(k); add++; }
+      let sl = null, em = Math.max(5, Math.min(120, Math.round(+x.minutes || 15)));
+      if (!fd && !x.msg && x.quand && typeof x.quand === 'object') { const q = x.quand, d = new Date(); d.setDate(d.getDate() + Math.max(0, Math.min(14, Math.round(+q.jour || 0)))); const [h, m] = String(q.heure || '19:00').split(':').map(Number); d.setHours(h >= 0 && h < 24 ? h : 19, m >= 0 && m < 60 ? m : 0, 0, 0);
+        const lim = evx ? +evx.s - (((prepOf(evx) || {}).sortie ? 4 : 1) * 3600e3) : Date.now() + 8 * 864e5; sl = placeAmont(+d, em, lim); }
+      const id = newId(); tasks[id] = {id, title: ti, ctx: fd ? 'pro' : 'perso', est: fd ? mn : sl ? em : 5, ...(sl ? {fixe: true, slots: [{n: ti, ...sl}]} : {}), imp: fd, urg: false, status: 'todo', created: Date.now(), acc: 0, src: k, ai: null, msg: x.msg ? String(x.msg).slice(0, 300) : null, ...(evx && !fd ? {due: +evx.s} : {}), ...(fd ? {fond: true, pres: true, due: evx ? +evx.s : Date.now() + 7 * 864e5} : {})}; done.add(k); add++; }
     saveTasks(); settings = {...settings, lifeKey: key, auto: [...done].slice(-300)}; LS.set('bs_settings', settings); backup(); render(); if (add) setTimeout(() => classify(false), 400); }
   catch (e) { const c = BS.claudeErr(e); if (c !== 'offline') { aiMsg = errTxt(c); render(); } }
   lifeBusy = false; }
@@ -896,7 +920,7 @@ setInterval(() => { if (!document.hidden) loadGTasks(); }, 15 * 60e3);
 let prepBusy = false;
 async function prepAsk(){
   if (!AI() || prepBusy || !evs) return;
-  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = 'a2|' + evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
+  const n = new Date(), evl = evs.filter(x => !x.allDay && +x.s > +n && +x.s < +n + 7 * 864e5).slice(0, 20), key = 'a3|' + evl.map(x => x.id + '@' + (+new Date(x.s))).join(',');
   if (settings.prepKey === key) return;
   if (!evl.length) { settings = {...settings, prep: {}, prepKey: key}; LS.set('bs_settings', settings); return; }
   const prompt = `Tu aides une personne qui vit à ${PRF.ville}, a du mal à sentir le temps qui passe et arrive souvent en retard. Nous sommes le ${n.toLocaleString('fr-FR')}. Elle alterne des semaines d'école (${PRF.ecole}) et des semaines de travail au bureau (${PRF.bureau}).
@@ -905,18 +929,19 @@ Rendez-vous des 7 prochains jours (JSON) : ${JSON.stringify(evl.map(x => ({id: x
 Pour chaque rendez-vous, décide :
 - sortie : true si elle doit se préparer et sortir pour y aller ; false pour une visio, un appel, une réunion au bureau ou à l'école un jour où elle y est déjà, ou un simple rappel.
 - trajet : minutes porte à porte en transports parisiens depuis chez elle, en comptant large (ajoute 10 min de marge). Sans lieu, estime d'après le titre (30 par défaut).
-- etapes : les étapes avant de partir, dans l'ordre, avec une durée réaliste et généreuse en minutes (m). Le matin, par défaut : « La douche » 15, « Les cheveux » 15, « T'habiller » 10, « Prendre tes affaires » 5. Plus tard dans la journée : « Te changer » 10, « Prendre tes affaires » 5. Adapte au rendez-vous (sport : « Préparer ton sac »). La dernière étape est toujours « Prendre tes affaires » (5). Noms courts, tutoiement.
+- social : true si elle y voit des amis, de la famille, un rendez-vous amoureux ou une fête (dîner, soirée, anniversaire, brunch, déjeuner entre amis, famille…). Ces sorties demandent qu'elle soit au top : la préparation dure AU MOINS 2 heures, sans compter le trajet.
+- etapes : les étapes avant de partir, dans l'ordre, avec une durée réaliste et généreuse en minutes (m). Le matin, par défaut : « La douche » 15, « Les cheveux » 15, « T'habiller » 10, « Prendre tes affaires » 5. Plus tard dans la journée : « Te changer » 10, « Prendre tes affaires » 5. Adapte au rendez-vous (sport : « Préparer ton sac »). Si social est true, au moins 120 minutes au total, par exemple « Choisir ta tenue » 15, « La douche » 30, « Les cheveux » 30, « Le maquillage » 25, « T'habiller » 15, « Prendre tes affaires » 5. La dernière étape est toujours « Prendre tes affaires » (5). Noms courts, tutoiement.
 - affaires : 2 à 5 objets courts avec une majuscule : toujours « Clés » et « Téléphone », plus ce que le rendez-vous demande (médecin : « Carte Vitale », « Ordonnance » ; école : « Ordinateur », « Chargeur » ; sport : « Affaires de sport » ; train ou avion : « Billet », « Pièce d'identité »). Rien d'inventé pour un brunch, un restaurant ou un café.
 - veille : UNIQUEMENT si un objet inhabituel est nécessaire, une phrase pour la veille au soir qui lui dit de le poser à côté de ses clés, par exemple « Pour demain : pose ta carte Vitale et ton ordonnance à côté de tes clés. » Sinon null. Jamais de date ni d'heure.
 - avant : ce qu'elle doit faire AVANT, POUR ce rendez-vous, en quelques mots, verbe à l'infinitif, tutoiement implicite (Boussole n'affiche jamais le rendez-vous lui-même, seulement ce qui y mène). Si sortie est true : le nom de toute la préparation, par exemple « Te préparer pour le dîner » ou « Te préparer pour le médecin ». Si sortie est false : une seule action courte et utile juste avant (réunion : « Relire tes notes pour le point hebdo » ; appel : « Préparer tes questions » ; visio : « Ouvrir le lien et brancher tes écouteurs »), ou null s'il n'y a vraiment rien à préparer. Ne propose pas de préparer une présentation, un rendu ou un examen : c'est géré ailleurs.
 - am : si sortie est false et avant n'est pas null, combien de minutes avant le début il faut s'y mettre (5 à 60).
 Si sortie est false : etapes [], affaires [], veille null.
-Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null,"avant":"Te préparer pour le dîner","am":null}]`;
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"social":false,"trajet":30,"etapes":[{"n":"La douche","m":15}],"affaires":["Clés","Téléphone"],"veille":null,"avant":"Te préparer pour le dîner","am":null}]`;
   prepBusy = true;
   try { const arr = await BS.askJson(settings.key, prompt), prep = {};
     for (const y of Array.isArray(arr) ? arr : []) { if (!y || !evl.some(x => x.id === y.id)) continue;
       const et = (Array.isArray(y.etapes) ? y.etapes : []).map(e => ({n: String(e && e.n || '').trim().slice(0, 40), m: Math.max(3, Math.min(60, Math.round(+(e && e.m) || 10)))})).filter(e => e.n).slice(0, 6);
-      prep[y.id] = {sortie: !!y.sortie, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null, avant: y.avant ? String(y.avant).trim().replace(/[.]$/, '').slice(0, 60) : null, am: Math.round(+y.am || 0) || null}; }
+      prep[y.id] = {sortie: !!y.sortie, social: !!y.social, trajet: Math.max(0, Math.min(180, Math.round(+y.trajet || 0))), etapes: et, affaires: (Array.isArray(y.affaires) ? y.affaires : []).map(a => String(a).trim().slice(0, 30)).filter(Boolean).slice(0, 6), veille: y.veille ? String(y.veille).slice(0, 160) : null, avant: y.avant ? String(y.avant).trim().replace(/[.]$/, '').slice(0, 60) : null, am: Math.round(+y.am || 0) || null}; }
     settings = {...settings, prep, prepKey: key}; LS.set('bs_settings', settings); backup(); render(); }
   catch (e) { const c = BS.claudeErr(e); if (c !== 'offline') { aiMsg = errTxt(c); render(); } }
   prepBusy = false; }
