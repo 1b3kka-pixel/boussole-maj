@@ -73,7 +73,10 @@ function feries(y){ if (FERIE_C[y]) return FERIE_C[y];
   [[new Date(y, 0, 1), 'Jour de l’an'], [add(1), 'Lundi de Pâques'], [new Date(y, 4, 1), 'Fête du travail'], [new Date(y, 4, 8), '8 mai'], [add(39), 'Ascension'], [add(50), 'Lundi de Pentecôte'], [new Date(y, 6, 14), '14 juillet'], [new Date(y, 7, 15), 'Assomption'], [new Date(y, 10, 1), 'Toussaint'], [new Date(y, 10, 11), '11 novembre'], [new Date(y, 11, 25), 'Noël']].forEach(([x, n]) => { out[key(x)] = n; });
   return (FERIE_C[y] = out); }
 // Lundi de Pentecôte : souvent travaillé (journée de solidarité). PERSO.pentecote = false si ton entreprise le travaille.
-const ferie = (d = new Date()) => { const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
+const OFF = {'2026-12-24': 'veille de Noël'}; // jours off chez Yespark en plus des fériés
+const offOf = d => OFF[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`];
+const ferLbl = d => offOf(d) ? 'off' : 'férié';
+const ferie = (d = new Date()) => { const o = offOf(d); if (o) return o; const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
   if (wd > 5 || ferie(d)) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
 const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // les jours en entreprise seulement, sans rien demander
@@ -472,7 +475,7 @@ function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +
 function hasPrio(d){ try { return dayItems(d).some(x => x.k !== 'rout'); } catch (e) { return false; } }
 function dayFocusHtml(){ if (dayFocus == null) return ''; const d = new Date(dayFocus), m = weekMode(d), L = dayItems(d);
   const lbl = d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase());
-  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${ferie(d) ? 'Férié · ' + ferie(d) : m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
+  return `<div class="dayf" data-act="dayclose"><section class="dbox" data-stop="1"><div class="dk">${ferie(d) ? (offOf(d) ? 'Jour off · ' : 'Férié · ') + ferie(d) : m === 'ecole' ? 'À l’école' : m === 'travail' ? 'En entreprise' : 'Week-end'}</div><h3>${lbl}</h3>
   ${L.length ? `<div class="dl">${L.map(x => `<div class="di ${x.k}"><time>${esc(x.t)}</time><span>${esc(x.n)}</span></div>`).join('')}</div>` : '<p class="mut" style="margin:8px 0 0">Rien d’important ce jour-là.</p>'}</section></div>`; }
 function carFocus(c){ const r = c.getBoundingClientRect(), mid = r.left + r.width / 2; let best = 0, bd = 1e9; const items = [...c.children];
   items.forEach((el, i) => { const b = el.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < bd) { bd = d; best = i; } });
@@ -496,11 +499,11 @@ function ferieNext(){ const n = new Date(); n.setHours(12, 0, 0, 0);
     let last = null; for (let k = 1; k < 10; k++) { const p = new Date(+d - k * 864e5); if (+p < +n - 864e5 / 2) break; if (weekMode(p) !== 'x') { last = p; break; } }
     return {d, n: ferie(d), last}; } return null; }
 function ferieHtml(){ const F = ferieNext(); if (!F) return ''; const j = x => x.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric'});
-  return `<p class="fer"><b>${j(F.d).replace(/^./, c => c.toUpperCase())} : férié</b> (${esc(F.n)}).${F.last ? ` ${sameDay(+F.last) ? 'Aujourd’hui, c’est ton dernier jour avant' : 'Ton dernier jour avant, c’est ' + j(F.last)} : boucle ce qui doit l’être.` : ''}</p>`; }
+  return `<p class="fer"><b>${j(F.d).replace(/^./, c => c.toUpperCase())} : ${ferLbl(F.d) === 'off' ? 'tu ne travailles pas' : 'férié'}</b> (${esc(F.n)}).${F.last ? ` ${sameDay(+F.last) ? 'Aujourd’hui, c’est ton dernier jour avant' : 'Ton dernier jour avant, c’est ' + j(F.last)} : boucle ce qui doit l’être.` : ''}</p>`; }
 function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12, 0, 0, 0); const dow = (base.getDay() + 6) % 7, t = n.toDateString(), we = dow >= 5;
   const mon0 = new Date(+base - dow * 864e5), mon = new Date(+mon0 + (we ? 7 * 864e5 : 0)), days = [...Array(5)].map((_, i) => new Date(+mon + i * 864e5));
   const wkn = [5, 6].map(i => new Date(+mon0 + i * 864e5)).filter(d => d.toDateString() === t || +d > +n);
-  const tile = d => { const m = weekMode(d); return `<div class="${m}${ferie(d) ? ' fer' : ''}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? 'férié' : m === 'ecole' ? 'école' : m === 'x' ? 'week-end' : 'entreprise'}</small></div>`; };
+  const tile = d => { const m = weekMode(d); return `<div class="${m}${ferie(d) ? ' fer' : ''}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? ferLbl(d) : m === 'ecole' ? 'école' : m === 'x' ? 'week-end' : 'entreprise'}</small></div>`; };
   const weRow = wkn.length ? `<div class="wkd wke">${wkn.map(tile).join('')}</div>` : '';
   return `<section class="card wk"><h2><span class="tag"></span>${we ? 'Ce week-end' : 'Cette semaine'}</h2>${we ? weRow + '<p class="wkl">La semaine prochaine</p>' : ''}<div class="wkd">${days.map(tile).join('')}</div>${we ? '' : weRow}${ferieHtml()}</section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
