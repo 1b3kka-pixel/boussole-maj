@@ -329,3 +329,5 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .scr.mom.act{min-height:75vh}
 .scr.mom.act #spath{margin-top:auto;padding-top:22px}
 .scr.mom.act .sbig{font-size:36px}
+.scr.mom{min-height:75vh}
+.scr.mom #spath{margin-top:auto;padding-top:22px}
