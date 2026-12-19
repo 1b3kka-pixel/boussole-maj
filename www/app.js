@@ -146,13 +146,13 @@ const STEPC = ['#a8d5c2', '#9cc3e6', '#b6a9e8', '#f3c77b', '#f4b8a8', '#c9dba4']
 let live = LS.get('bs_live') || {}, liveBusy = false;
 async function liveTrips(){
   if (!PRIMOK() || liveBusy || !BS.trajet || !evs) return; const N = Date.now(); liveBusy = true;
-  try { for (const x of evs) { const p = prepOf(x); if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 4 * 3600e3 || N > r.dep) continue;
+  try { for (const x of evs) { const p = prepOf(x); if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 4 * 3600e3 || N > +x.s) continue;
       const o = live[x.id], age = o ? N - o.at : Infinity; if (age < (N >= r.start ? 5 : 15) * MIN) continue;
-      let t = null; try { t = await BS.trajet({ prim: settings.prim }, x.loc, +x.s - AVANCE * MIN); } catch (e) { if (e && e.code === 'auth') { primState = 'auth'; break; } }
+      let t = null; try { t = await BS.trajet({ prim: settings.prim }, x.loc, +x.s - AVANCE * MIN); if (t && t.err === 'lieu' && PRF.ville && !String(x.loc).toLowerCase().includes(String(PRF.ville).toLowerCase())) t = await BS.trajet({ prim: settings.prim }, x.loc + ', ' + PRF.ville, +x.s - AVANCE * MIN); } catch (e) { if (e && e.code === 'auth') { primState = 'auth'; break; } }
       if (t && t.min) { const before = r.dep; live[x.id] = {...t, prev: p.trajet}; primState = 'ok'; LS.set('bs_live', live); const nr = prepFor(x); if (Math.abs(nr.dep - before) >= 3 * MIN) syncNotifs(); }
-      else if (t && t.err) primState = t.err; }
+      else if (t && t.err) { primState = t.err; primWhat = x.title; } }
   } finally { liveBusy = false; } }
-let primState = null;
+let primState = null, primWhat = '';
 const AVANCE = 10; // minutes d'avance à l'arrivée
 function ticketHtml(b, leave, arr){ const walk = leave ? Math.round((b.at - leave) / MIN) : 0, sub = [b.stop ? 'Arrêt ' + b.stop : '', walk >= 2 ? walk + ' min à pied' : '', AVANCE + ' min d’avance'].filter(Boolean).join(' · ');
   return `<span class="tkt"><span class="bdg">${esc(b.code || (b.mode || 'Bus').slice(0, 4))}</span><span class="tt">${hm(b.at)}</span><span class="td">→ ${hm(arr)}</span><span class="ts">${esc(sub)}</span></span>`; }
@@ -181,7 +181,7 @@ function avantOf(x){ if (!x) return null; const N = Date.now();
   const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep, tr: r.tr, arr: r.arr, bus: r.lv && r.lv.bus, leave: r.lv && r.lv.leave};
   if (p.sortie || !p.avant) return null;
   const m = Math.max(5, Math.min(120, p.am || 15)); return {n: p.avant, s: +x.s - m * MIN, e: +x.s, k: 'av'}; }
-function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < Math.min(r.dep + 5 * MIN, +x.s)) return r; } return null; }
+function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < +x.s) return r; } return null; }
 function prepSignals(r){ const out = new Set(); for (const st of r.steps) if (st.s < r.dep - 2 * MIN) out.add(st.s); for (let t = r.dep - 15 * MIN; t < r.dep - 2 * MIN; t += 5 * MIN) if (t >= r.start) out.add(t); out.add(r.dep); return [...out].sort((a, b) => a - b); }
 const stepAt = (r, t) => r.steps.find(s => t >= s.s && t < s.e) || r.steps[r.steps.length - 1];
 const objsHtml = r => r.objs.map(o => `<span class="obj">${esc(o)}</span>`).join('');
@@ -576,7 +576,7 @@ function settingsHtml(){
   ${notif.ok && notif.exact !== 'granted' ? stLine(false, 'Heure exacte non autorisée : les rappels peuvent arriver en retard.') : ''}
   ${stLine(calState === 'ok' ? true : calState === 'err' ? false : null, calState === 'ok' ? 'Agenda lu' : calState === 'err' ? 'Agenda : ' + esc(calMsg) : calState === 'loading' ? 'Lecture de l’agenda…' : 'Agenda pas encore relié')}
   ${stLine(AI() ? true : null, settings.key ? 'Claude relié (ta clé)' : BS.server ? 'Claude relié (serveur Boussole)' : 'Claude pas encore relié')}
-  ${stLine(!PRIMOK() ? null : primState === 'auth' ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : 'Trajets en temps réel reliés (Île-de-France)')}
+  ${stLine(!PRIMOK() ? null : ['auth', 'lieu', 'aucun', 'pos'].includes(primState) ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : primState === 'lieu' ? `Trajets : adresse introuvable pour « ${esc(primWhat)} ». Mets l’adresse complète dans ton agenda.` : primState === 'aucun' ? `Trajets : aucun trajet trouvé pour « ${esc(primWhat)} »` : 'Trajets en temps réel reliés (Île-de-France)')}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
   <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].map((n, i) => `<button class="chip${(settings.sigStyle || 1) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}

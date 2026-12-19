@@ -146,15 +146,19 @@ const STEPC = ['#a8d5c2', '#9cc3e6', '#b6a9e8', '#f3c77b', '#f4b8a8', '#c9dba4']
 let live = LS.get('bs_live') || {}, liveBusy = false;
 async function liveTrips(){
   if (!PRIMOK() || liveBusy || !BS.trajet || !evs) return; const N = Date.now(); liveBusy = true;
-  try { for (const x of evs) { const p = prepOf(x); if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 90 * MIN || N > r.dep) continue;
+  try { for (const x of evs) { const p = prepOf(x); if (!p || !p.sortie || !x.loc || +x.s < N) continue; const r = prepFor(x); if (!r || N < r.start - 4 * 3600e3 || N > +x.s) continue;
       const o = live[x.id], age = o ? N - o.at : Infinity; if (age < (N >= r.start ? 5 : 15) * MIN) continue;
-      let t = null; try { t = await BS.trajet({ prim: settings.prim }, x.loc, +x.s); } catch (e) { if (e && e.code === 'auth') { primState = 'auth'; break; } }
+      let t = null; try { t = await BS.trajet({ prim: settings.prim }, x.loc, +x.s - AVANCE * MIN); if (t && t.err === 'lieu' && PRF.ville && !String(x.loc).toLowerCase().includes(String(PRF.ville).toLowerCase())) t = await BS.trajet({ prim: settings.prim }, x.loc + ', ' + PRF.ville, +x.s - AVANCE * MIN); } catch (e) { if (e && e.code === 'auth') { primState = 'auth'; break; } }
       if (t && t.min) { const before = r.dep; live[x.id] = {...t, prev: p.trajet}; primState = 'ok'; LS.set('bs_live', live); const nr = prepFor(x); if (Math.abs(nr.dep - before) >= 3 * MIN) syncNotifs(); }
-      else if (t && t.err) primState = t.err; }
+      else if (t && t.err) { primState = t.err; primWhat = x.title; } }
   } finally { liveBusy = false; } }
-let primState = null;
+let primState = null, primWhat = '';
 const AVANCE = 10; // minutes d'avance à l'arrivée
-function liveLine(r){ const v = r.lv, arr = `tu arrives à ${hmw(r.arr)}, avec ${AVANCE} min d’avance`; if (!v) return `${fmtD(r.tr)} de trajet · ${arr}`; const more = v.prev ? v.min - v.prev : 0;
+function ticketHtml(b, leave, arr){ const walk = leave ? Math.round((b.at - leave) / MIN) : 0, sub = [b.stop ? 'Arrêt ' + b.stop : '', walk >= 2 ? walk + ' min à pied' : '', AVANCE + ' min d’avance'].filter(Boolean).join(' · ');
+  return `<span class="tkt"><span class="bdg">${esc(b.code || (b.mode || 'Bus').slice(0, 4))}</span><span class="tt">${hm(b.at)}</span><span class="td">→ ${hm(arr)}</span><span class="ts">${esc(sub)}</span></span>`; }
+const busTxt = b => b && b.at ? `${b.mode || 'Bus'} ${b.code} à ${hmw(b.at)}${b.stop ? ', arrêt ' + b.stop : ''}` : '';
+function liveLine(r){ const v = r.lv, arr = `tu arrives à ${hmw(r.arr)}, avec ${AVANCE} min d’avance`; if (!v) return `${fmtD(r.tr)} de trajet · ${arr}`;
+  if (v.bus && v.bus.at) return ticketHtml(v.bus, v.leave, r.arr) + (v.dis && v.dis.length ? `<span class="warn">${esc(v.dis.join(', '))} perturbé${v.dis.length > 1 ? 's' : ''}</span>` : ''); const more = v.prev ? v.min - v.prev : 0;
   if (v.dis && v.dis.length) return `<span class="warn">${esc(v.dis.join(', '))} perturbé${v.dis.length > 1 ? 's' : ''}${more >= 3 ? ` : pars ${fmtD(more)} plus tôt` : ''}</span>`;
   return `${esc((v.lines || []).join(' puis ') || 'Trajet')} · ${fmtD(v.min)} en ce moment · ${arr}`; }
 const SOCIAL_RE = /d[îi]ner|soir[ée]e|anniv|ap[ée]ro|brunch|d[ée]j(eu|\b)|resto|restaurant|f[êe]te|mariage|bapt[êe]me|famille|maman|papa|m[èe]re|p[èe]re|s[œo]eur|fr[èe]re|tante|oncle|cousin|grand-?m[èe]re|amie?s?\b|copine|copain|verre|cin[ée]|th[ée][âa]tre|concert|date\b|rendez-vous avec|chez /i;
@@ -165,7 +169,7 @@ function prepOf(x){ let p = (settings.prep || {})[x.id];
     if (tot < 120) { const et = tot >= 30 ? p.etapes.map(e => ({n: e.n, m: Math.round(e.m * 120 / tot)})) : SOCIAL_ET; p = {...p, social: true, etapes: et}; } }
   return p; }
 function prepFor(x){ const p = prepOf(x); if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
-  const lv = live[x.id] && Date.now() - live[x.id].at < 45 * MIN && live[x.id].min ? live[x.id] : null, tr = lv ? lv.min + 5 : (p.trajet || 0);
+  const lv = live[x.id] && Date.now() - live[x.id].at < 45 * MIN && live[x.id].min && (!live[x.id].bus || !live[x.id].bus.at || live[x.id].bus.at > Date.now() - 30 * MIN) ? live[x.id] : null, tr = lv ? lv.min + 5 : (p.trajet || 0);
   const s = +x.s, dep = s - (tr + AVANCE) * MIN, et = p.etapes && p.etapes.length ? p.etapes : [{n: 'Te préparer', m: 15}];
   let at = dep - et.reduce((a, e) => a + e.m, 0) * MIN;
   const steps = et.map((e, i) => { const o = {n: e.n, m: e.m, c: URG_BG[urgI(i, et.length)], s: at, e: at + e.m * MIN}; at = o.e; return o; });
@@ -174,10 +178,10 @@ function prepFor(x){ const p = prepOf(x); if (!p || !p.sortie || x.allDay || hid
 function avantOf(x){ if (!x) return null; const N = Date.now();
   if (x.rid) { const r = ROUT.find(z => z.id === x.rid); return r && r.avant ? {n: r.avant, s: +x.s - (r.am || 15) * MIN, e: +x.s, k: 'rout'} : null; }
   const p = prepOf(x); if (!p) return x.allDay || x.rid || +x.s < Date.now() ? null : {n: 'Te préparer pour ' + String(x.title || '').slice(0, 40), s: +x.s - 60 * MIN, e: +x.s, k: 'av'};
-  const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep, tr: r.tr, arr: r.arr};
+  const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep, tr: r.tr, arr: r.arr, bus: r.lv && r.lv.bus, leave: r.lv && r.lv.leave};
   if (p.sortie || !p.avant) return null;
   const m = Math.max(5, Math.min(120, p.am || 15)); return {n: p.avant, s: +x.s - m * MIN, e: +x.s, k: 'av'}; }
-function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < Math.min(r.dep + 5 * MIN, +x.s)) return r; } return null; }
+function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < +x.s) return r; } return null; }
 function prepSignals(r){ const out = new Set(); for (const st of r.steps) if (st.s < r.dep - 2 * MIN) out.add(st.s); for (let t = r.dep - 15 * MIN; t < r.dep - 2 * MIN; t += 5 * MIN) if (t >= r.start) out.add(t); out.add(r.dep); return [...out].sort((a, b) => a - b); }
 const stepAt = (r, t) => r.steps.find(s => t >= s.s && t < s.e) || r.steps[r.steps.length - 1];
 const objsHtml = r => r.objs.map(o => `<span class="obj">${esc(o)}</span>`).join('');
@@ -428,7 +432,7 @@ function moment(){
   if (F && !(T && T.dur * MIN - elapsed(T) <= MARGE * MIN)) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: F.sl.n + '.', sub: 'Ton créneau réservé, au calme.', from: F.sl.s, to: F.sl.e, goal: 'fin du créneau', pick: F.t};
   if (T) { const left = T.dur * MIN - elapsed(T), to = Math.round((N + left) / MIN) * MIN, A = avantOf(T.x);
     if (A && N >= A.s) return {kind: 'libre', bg: PAL.prep[0], fg: PAL.prep[1], big: A.n + '.', sub: `Pour ${shortT(T).toLowerCase()}, à ${hmw(to)}.`, from: A.s, to, goal: 'ça commence', pick: null};
-    if (A) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: `Ensuite : ${A.n.replace(/^./, c => c.toLowerCase())}, à ${hmw(A.s)}.${A.k === 'prep' ? ` Départ à ${hmw(A.dep)}, ${fmtD(A.tr)} de trajet.` : ''}`, from: Math.max(to - T.dur * MIN, A.s - 3 * 3600e3), to: A.s, goal: 'tu t’y mets', pick};
+    if (A) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: `Ensuite : ${A.n.replace(/^./, c => c.toLowerCase())}, à ${hmw(A.s)}.${A.k === 'prep' ? ` Départ à ${hmw(A.dep)}${A.bus && A.bus.at ? '' : ', ' + fmtD(A.tr) + ' de trajet'}.` : ''}`, from: Math.max(to - T.dur * MIN, A.s - 3 * 3600e3), to: A.s, goal: 'tu t’y mets', pick, live: A.k === 'prep' && A.bus && A.bus.at ? ticketHtml(A.bus, A.leave, A.arr) : ''};
     return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: pick ? 'Une tâche t’attend, si tu veux.' : 'Rien à préparer pour la suite.', from: to - T.dur * MIN, to, goal: 'ça commence', pick}; }
   const W = workNow();
   if (W) { const lunch = W.label === 'Pause déjeuner'; return {kind: 'libre', bg: lunch ? PAL.rien[0] : PAL.libre[0], fg: lunch ? PAL.rien[1] : PAL.libre[1], big: W.label + '.', sub: lunch ? `Tu reprends à ${hmw(W.e)}.` : pick ? 'Une tâche t’attend, si tu veux.' : `Jusqu’à ${hmw(W.e)}.`, from: W.s, to: W.e, goal: W.goal, pick: lunch ? null : pick}; }
@@ -464,7 +468,7 @@ function evsOn(A, Z){ const out = (evs || []).filter(x => !x.allDay && !hidEv(x)
   for (const r of routs(d)) { const [h, m] = r.at.split(':').map(Number), s = new Date(A); s.setHours(h, m || 0, 0, 0); if (+s >= A && +s < Z && !(sameDay(+s) && rState(r.id) === 'skip')) out.push({title: r.title, s, e: new Date(+s + r.dur * 60000), rid: r.id}); }
   return out; }
 function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +a, Z = A + 864e5, inD = x => x >= A && x < Z, out = [];
-  for (const x of evsOn(A, Z)) { const v = avantOf(x); if (v && inD(v.s)) out.push({at: v.s, t: hmw(v.s), n: v.n, k: v.k === 'rout' ? 'rout' : 'rdv'}); if (v && v.k === 'prep' && inD(v.dep)) out.push({at: v.dep, t: hmw(v.dep), n: `Partir · ${fmtD(v.tr)} de trajet, arrivée ${hmw(v.arr)}`, k: 'rdv'}); }
+  for (const x of evsOn(A, Z)) { const v = avantOf(x); if (v && inD(v.s)) out.push({at: v.s, t: hmw(v.s), n: v.n, k: v.k === 'rout' ? 'rout' : 'rdv'}); if (v && v.k === 'prep' && inD(v.dep)) out.push({at: v.dep, t: hmw(v.dep), n: v.bus && v.bus.at ? `Partir · ${busTxt(v.bus)}` : `Partir · ${fmtD(v.tr)} de trajet, arrivée ${hmw(v.arr)}`, k: 'rdv'}); }
   for (const t of all().filter(t => t.status !== 'done')) {
     for (const sl of (t.slots || [])) if (inD(sl.s)) out.push({at: sl.s, t: `${hmw(sl.s)} – ${hmw(sl.e)}`, n: t.title, k: 'fond'});
     if (t.msg && t.sendAt && inD(t.sendAt)) out.push({at: t.sendAt, t: hmw(t.sendAt), n: t.title, k: 'msg'});
@@ -524,7 +528,7 @@ function btnHtml(M){ let h = '';
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
-function drawScreen(M){ const s = $('#scr'); if (!s) return;
+function drawScreen(M){ const s = $('#scr'); if (!s) return; const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart'; if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
   setTxt('#skind', M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment'); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
   const ob = $('#sobj'), k = M.objs ? M.objs.join('|') : ''; if (ob.dataset.k !== k) { ob.innerHTML = M.objs ? objsHtml({objs: M.objs}) : ''; ob.dataset.k = k; }
   setTxt('#spath', pathHtml(M), 1);
@@ -572,7 +576,7 @@ function settingsHtml(){
   ${notif.ok && notif.exact !== 'granted' ? stLine(false, 'Heure exacte non autorisée : les rappels peuvent arriver en retard.') : ''}
   ${stLine(calState === 'ok' ? true : calState === 'err' ? false : null, calState === 'ok' ? 'Agenda lu' : calState === 'err' ? 'Agenda : ' + esc(calMsg) : calState === 'loading' ? 'Lecture de l’agenda…' : 'Agenda pas encore relié')}
   ${stLine(AI() ? true : null, settings.key ? 'Claude relié (ta clé)' : BS.server ? 'Claude relié (serveur Boussole)' : 'Claude pas encore relié')}
-  ${stLine(!PRIMOK() ? null : primState === 'auth' ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : 'Trajets en temps réel reliés (Île-de-France)')}
+  ${stLine(!PRIMOK() ? null : ['auth', 'lieu', 'aucun', 'pos'].includes(primState) ? false : true, !PRIMOK() ? 'Trajets : estimés par Claude' : primState === 'auth' ? (settings.prim ? 'Clé PRIM refusée' : 'Trajets : le serveur a refusé') : primState === 'pos' ? 'Trajets : position du téléphone non autorisée' : primState === 'lieu' ? `Trajets : adresse introuvable pour « ${esc(primWhat)} ». Mets l’adresse complète dans ton agenda.` : primState === 'aucun' ? `Trajets : aucun trajet trouvé pour « ${esc(primWhat)} »` : 'Trajets en temps réel reliés (Île-de-France)')}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
   <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].map((n, i) => `<button class="chip${(settings.sigStyle || 1) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
