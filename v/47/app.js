@@ -511,7 +511,7 @@ function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12,
   const tile = d => { const m = weekMode(d); return `<div class="${m}${ferie(d) ? ' fer' : ''}${d.toDateString() === t ? ' now' : ''}${hasPrio(d) ? ' pr' : ''}" data-act="dayfocus" data-d="${+d}" role="button"><b>${d.toLocaleDateString('fr-FR', {weekday: 'short'}).replace('.', '')}</b><span>${d.getDate()}</span><small>${ferie(d) ? ferLbl(d) : m === 'ecole' ? 'école' : m === 'x' ? 'week-end' : 'entreprise'}</small></div>`; };
   const weRow = wkn.length ? `<div class="wkd wke">${wkn.map(tile).join('')}</div>` : '';
   return `<section class="card wk"><h2><span class="tag"></span>${we ? 'Ce week-end' : 'Cette semaine'}</h2>${we ? weRow + '<p class="wkl">La semaine prochaine</p>' : ''}<div class="wkd">${days.map(tile).join('')}</div>${we ? '' : weRow}${ferieHtml()}</section>`; }
-function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
+function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${ecbHtml()}${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
   const T = Math.max(1, M.to - M.from), p = Math.min(1, Math.max(0, (N - M.from) / T)); let segs, labs = '';
@@ -528,7 +528,7 @@ function btnHtml(M){ let h = '';
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
-function drawScreen(M){ const s = $('#scr'); if (!s) return; const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart'; if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
+function drawScreen(M){ const s = $('#scr'); if (!s) return; const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
   setTxt('#skind', M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment'); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
   const ob = $('#sobj'), k = M.objs ? M.objs.join('|') : ''; if (ob.dataset.k !== k) { ob.innerHTML = M.objs ? objsHtml({objs: M.objs}) : ''; ob.dataset.k = k; }
   setTxt('#spath', pathHtml(M), 1);
@@ -635,6 +635,7 @@ document.addEventListener('click', e => {
   if (act === 'set') { const f = b.dataset.f, v = f === 'est' ? Number(b.dataset.v) : f === 'ctx' ? b.dataset.v : null;
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
+  if (act === 'ecoute') { ecOpen(); return; }
   if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
   if (act === 'triptest') { const N = Date.now(), x = (evs || []).filter(e => e.loc && !e.allDay && +e.e > N).sort((a, b) => a.s - b.s)[0];
     if (!x) { tripTest = 'Aucun rendez-vous à venir avec une adresse dans ton agenda.'; render(); return; }
@@ -970,6 +971,50 @@ function pmTasks(){ const n = new Date(); if (weekMode(n) !== 'travail') return;
     const k = 'pm:' + p.id + ':' + (p.f === 'm' ? mo : wk); if (done.has(k)) continue;
     const id = newId(); tasks[id] = {id, title: p.t, ctx: 'pro', est: p.e, imp: !!p.imp, urg: wd >= p.d + 1, status: 'todo', created: Date.now(), acc: 0, src: k, ai: 'pm', why: 'Ta progression de PM, pendant ta semaine en entreprise.'}; done.add(k); add++; }
   if (add) { saveTasks(); settings = {...settings, auto: [...done].slice(-300)}; LS.set('bs_settings', settings); backup(); render(); } }
+
+
+/* ---------- mode écoute : face cachée = halo, soulevé = notes sombres ---------- */
+const EC_PH = {r: ['Je peux rebondir ? J’aimerais ajouter un point sur {x}.', 'Juste avant qu’on passe à la suite : sur {x}, j’ai une idée.', 'Si je peux me permettre, sur {x}…', 'Je reviens sur {x} : j’ai quelque chose à ajouter.'],
+  f: ['Ça me fait penser à {x}…', 'Attends, en parlant de ça : {x} !', 'Oh, et {x}, je vous ai raconté ?', 'Au fait, {x}…']};
+const EC_PH0 = {r: ['Je peux rebondir ?', 'Juste avant qu’on passe à la suite, j’ai une idée.', 'Si je peux me permettre…', 'Je reviens sur ce qui a été dit : j’ai quelque chose à ajouter.'], f: ['Ça me fait penser à un truc…', 'Attends, en parlant de ça…', 'Oh, je vous ai raconté ?', 'Au fait…']};
+const ecbHtml = () => (!BS.native || (sig && sig.v >= 5)) ? `<button class="muteb ecb" data-act="ecoute" aria-label="Mode écoute"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 10a5 5 0 0 1 10 0c0 3-3 4-3 6.5a2.5 2.5 0 0 1-5 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10 10a2 2 0 0 1 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>` : '';
+let ec = null;
+function ecCtx(){ const N = Date.now(), x = allEvs().filter(e => !e.allDay && !e.rid && +e.s <= N + 30 * MIN && +e.e > N).sort((a, b) => a.s - b.s)[0];
+  const p = x && prepOf(x); return {title: x ? x.title : 'Notes', ctx: p && p.social ? 'f' : (x && SOCIAL_RE.test(x.title || '') && !(p && p.social === false) ? 'f' : 'r')}; }
+function ecPhrase(){ const w = ec.words.filter(z => !z.done).map(z => z.t).filter(Boolean), L = w.length ? EC_PH[ec.ctx] : EC_PH0[ec.ctx], i = (settings.ecPi || 0) % 4;
+  return L[i].replace('{x}', w[w.length - 1] || ''); }
+async function ecOpen(){ if (ec) return; const c = ecCtx();
+  ec = {...c, words: [], armed: false, go: false, down: false, lvl: 0, floor: .02, quiet: 0, last: performance.now(), raf: 0, mic: null, an: null, buf: null, phrase: ''};
+  document.body.insertAdjacentHTML('beforeend', `<div class="ec" id="ec"><div class="ecg"></div><div class="ecn"><div class="ech"><h4></h4><button class="ecok" data-ec="ok">OK</button></div><div class="ecm"></div><div class="ecl"></div><input class="eci" placeholder="- " enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="ecp"></div></div></div>`);
+  const E = $('#ec'); E.querySelector('h4').textContent = ec.title; ecDraw();
+  E.addEventListener('click', e => { if (e.target.closest('[data-ec="ok"]')) ecClose(); else if (!ec.down) E.querySelector('.eci').focus(); });
+  const inp = E.querySelector('.eci'); const keep = () => { const t = inp.value.trim().slice(0, 40); if (t) { ec.words.push({t}); ec.armed = true; inp.value = ''; ecDraw(); } };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); keep(); } }); inp.addEventListener('blur', keep);
+  window.addEventListener('devicemotion', ecMotion); window.addEventListener('bsvolume', ecVol);
+  BS.ecouteOn && BS.ecouteOn(true);
+  try { ec.mic = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}); const ac = new AudioContext(); ec.ac = ac; ec.an = ac.createAnalyser(); ec.an.fftSize = 1024; ec.buf = new Float32Array(ec.an.fftSize); ac.createMediaStreamSource(ec.mic).connect(ec.an); if (ac.state === 'suspended') { ac.resume().catch(() => {}); E.addEventListener('pointerdown', () => ac.resume().catch(() => {}), {once: true}); } }
+  catch (e) { ec.noMic = true; ecDraw(); }
+  ec.raf = requestAnimationFrame(ecLoop); setTimeout(() => ec && !ec.down && inp.focus(), 300); }
+function ecClose(){ if (!ec) return; cancelAnimationFrame(ec.raf); try { ec.mic && ec.mic.getTracks().forEach(t => t.stop()); ec.ac && ec.ac.close(); } catch (e) {}
+  window.removeEventListener('devicemotion', ecMotion); window.removeEventListener('bsvolume', ecVol); BS.ecouteOn && BS.ecouteOn(false); const E = $('#ec'); if (E) E.remove(); ec = null; }
+function ecVol(){ if (!ec) return; if (!ec.armed) { ec.armed = true; ec.words.push({t: ''}); } BS.buzz && BS.buzz([40]); ecDraw(); }
+function ecMotion(e){ if (!ec) return; const g = e.accelerationIncludingGravity; if (!g || g.z == null) return; const z = g.z;
+  const down = ec.down ? z < -3 : z < -7.5; if (down === ec.down) return; ec.down = down;
+  if (down) { const inp = $('#ec .eci'); if (inp) inp.blur(); BS.bright && BS.bright(1); if (ec.go && ec.seen) { ec.words.forEach(w => w.done = true); ec.armed = false; ec.go = false; ec.seen = false; } }
+  else { BS.bright && BS.bright(-1); if (ec.go) ec.seen = true; setTimeout(() => ec && !ec.down && !ec.go && $('#ec .eci') && $('#ec .eci').focus(), 250); }
+  ecDraw(); }
+function ecLoop(now){ if (!ec) return; const dt = Math.min(.2, (now - ec.last) / 1000); ec.last = now;
+  if (ec.an) { ec.an.getFloatTimeDomainData(ec.buf); let q = 0; for (const v of ec.buf) q += v * v; const l = Math.sqrt(q / ec.buf.length);
+    ec.floor = l < ec.floor ? ec.floor * .9 + l * .1 : ec.floor + (l - ec.floor) * .002; ec.lvl = l; const talk = l > ec.floor * 2.2 + .004;
+    if (talk) ec.quiet = 0; else ec.quiet += dt;
+    if (ec.armed && !ec.go && ec.quiet >= 1.5) { ec.go = true; ec.seen = !ec.down; ec.phrase = ecPhrase(); settings = {...settings, ecPi: (settings.ecPi || 0) + 1}; LS.set('bs_settings', settings); BS.buzz && BS.buzz([120, 90, 120]); ecDraw(); } }
+  ec.raf = requestAnimationFrame(ecLoop); }
+function ecDraw(){ const E = $('#ec'); if (!E || !ec) return; E.classList.toggle('down', ec.down); E.classList.toggle('go', ec.go);
+  E.querySelector('.ecm').textContent = new Date().toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric'}) + ' · ' + hm(Date.now()) + (ec.noMic ? ' · micro non autorisé' : '');
+  E.querySelector('.ecl').innerHTML = ec.words.filter(w => w.t).map(w => `<div class="${w.done ? 'dn' : ''}">- ${esc(w.t)}</div>`).join('');
+  E.querySelector('.ecp').innerHTML = ec.go ? `→ ${esc(ec.phrase)}` : ''; }
+function ecPending(){ if (BS.pendingOpen) BS.pendingOpen().then(o => { if (o === 'ecoute') ecOpen(); }); }
+window.addEventListener('bsopen', ecPending); setTimeout(ecPending, 900); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(ecPending, 400); });
 
 /* ---------- démarrage ---------- */
 async function boot_notifs(){ try { notif = await BS.initNotifs(); if (notif.why === 'web') notif.ok = null; } catch (e) { notif = {ok: null}; } render(); }
