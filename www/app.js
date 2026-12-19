@@ -73,7 +73,7 @@ function feries(y){ if (FERIE_C[y]) return FERIE_C[y];
   [[new Date(y, 0, 1), 'Jour de l’an'], [add(1), 'Lundi de Pâques'], [new Date(y, 4, 1), 'Fête du travail'], [new Date(y, 4, 8), '8 mai'], [add(39), 'Ascension'], [add(50), 'Lundi de Pentecôte'], [new Date(y, 6, 14), '14 juillet'], [new Date(y, 7, 15), 'Assomption'], [new Date(y, 10, 1), 'Toussaint'], [new Date(y, 10, 11), '11 novembre'], [new Date(y, 11, 25), 'Noël']].forEach(([x, n]) => { out[key(x)] = n; });
   return (FERIE_C[y] = out); }
 // Lundi de Pentecôte : souvent travaillé (journée de solidarité). PERSO.pentecote = false si ton entreprise le travaille.
-const OFF = {'2026-12-24': 'veille de Noël'}; // jours off chez Yespark en plus des fériés
+const OFF = {'2026-12-24': 'veille de Noël'}; // jours off en plus des fériés
 const offOf = d => OFF[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`];
 const ferLbl = d => offOf(d) ? 'off' : 'férié';
 const ferie = (d = new Date()) => { const o = offOf(d); if (o) return o; const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
