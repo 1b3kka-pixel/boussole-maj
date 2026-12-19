@@ -528,7 +528,7 @@ function btnHtml(M){ let h = '';
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
-function drawScreen(M){ const s = $('#scr'); if (!s) return;
+function drawScreen(M){ const s = $('#scr'); if (!s) return; const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart'; if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
   setTxt('#skind', M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment'); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
   const ob = $('#sobj'), k = M.objs ? M.objs.join('|') : ''; if (ob.dataset.k !== k) { ob.innerHTML = M.objs ? objsHtml({objs: M.objs}) : ''; ob.dataset.k = k; }
   setTxt('#spath', pathHtml(M), 1);
