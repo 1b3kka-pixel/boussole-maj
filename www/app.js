@@ -153,9 +153,10 @@ async function liveTrips(){
       else if (t && t.err) primState = t.err; }
   } finally { liveBusy = false; } }
 let primState = null;
-function liveLine(r){ const v = r.lv; if (!v) return ''; const more = v.prev ? v.min - v.prev : 0;
+const AVANCE = 10; // minutes d'avance à l'arrivée
+function liveLine(r){ const v = r.lv, arr = `tu arrives à ${hmw(r.arr)}, avec ${AVANCE} min d’avance`; if (!v) return `${fmtD(r.tr)} de trajet · ${arr}`; const more = v.prev ? v.min - v.prev : 0;
   if (v.dis && v.dis.length) return `<span class="warn">${esc(v.dis.join(', '))} perturbé${v.dis.length > 1 ? 's' : ''}${more >= 3 ? ` : pars ${fmtD(more)} plus tôt` : ''}</span>`;
-  return `${esc((v.lines || []).join(' puis ') || 'Trajet')} · ${fmtD(v.min)} en ce moment`; }
+  return `${esc((v.lines || []).join(' puis ') || 'Trajet')} · ${fmtD(v.min)} en ce moment · ${arr}`; }
 const SOCIAL_RE = /d[îi]ner|soir[ée]e|anniv|ap[ée]ro|brunch|d[ée]j(eu|\b)|resto|restaurant|f[êe]te|mariage|bapt[êe]me|famille|maman|papa|m[èe]re|p[èe]re|s[œo]eur|fr[èe]re|tante|oncle|cousin|grand-?m[èe]re|amie?s?\b|copine|copain|verre|cin[ée]|th[ée][âa]tre|concert|date\b|rendez-vous avec|chez /i;
 const SOCIAL_ET = [{n: 'Choisir ta tenue', m: 15}, {n: 'La douche', m: 30}, {n: 'Les cheveux', m: 30}, {n: 'Le maquillage', m: 25}, {n: 'T’habiller', m: 15}, {n: 'Prendre tes affaires', m: 5}];
 function prepOf(x){ let p = (settings.prep || {})[x.id];
@@ -165,15 +166,15 @@ function prepOf(x){ let p = (settings.prep || {})[x.id];
   return p; }
 function prepFor(x){ const p = prepOf(x); if (!p || !p.sortie || x.allDay || hidEv(x) || douxOn() || stepJump[x.id] === 99) return null;
   const lv = live[x.id] && Date.now() - live[x.id].at < 45 * MIN && live[x.id].min ? live[x.id] : null, tr = lv ? lv.min + 5 : (p.trajet || 0);
-  const s = +x.s, dep = s - tr * MIN, et = p.etapes && p.etapes.length ? p.etapes : [{n: 'Te préparer', m: 15}];
+  const s = +x.s, dep = s - (tr + AVANCE) * MIN, et = p.etapes && p.etapes.length ? p.etapes : [{n: 'Te préparer', m: 15}];
   let at = dep - et.reduce((a, e) => a + e.m, 0) * MIN;
   const steps = et.map((e, i) => { const o = {n: e.n, m: e.m, c: URG_BG[urgI(i, et.length)], s: at, e: at + e.m * MIN}; at = o.e; return o; });
-  return {x, p, lv, dep, start: steps[0].s, steps, objs: p.affaires && p.affaires.length ? p.affaires : ['Clés', 'Téléphone']}; }
+  return {x, p, lv, tr, arr: s - AVANCE * MIN, dep, start: steps[0].s, steps, objs: p.affaires && p.affaires.length ? p.affaires : ['Clés', 'Téléphone']}; }
 // Règle de Boussole : on n'affiche jamais l'événement lui-même, seulement ce qu'il faut faire AVANT, pour y arriver.
 function avantOf(x){ if (!x) return null; const N = Date.now();
   if (x.rid) { const r = ROUT.find(z => z.id === x.rid); return r && r.avant ? {n: r.avant, s: +x.s - (r.am || 15) * MIN, e: +x.s, k: 'rout'} : null; }
   const p = prepOf(x); if (!p) return x.allDay || x.rid || +x.s < Date.now() ? null : {n: 'Te préparer pour ' + String(x.title || '').slice(0, 40), s: +x.s - 60 * MIN, e: +x.s, k: 'av'};
-  const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep};
+  const r = prepFor(x); if (r) return {n: p.avant || 'Te préparer', s: r.start, e: r.dep, k: 'prep', dep: r.dep, tr: r.tr, arr: r.arr};
   if (p.sortie || !p.avant) return null;
   const m = Math.max(5, Math.min(120, p.am || 15)); return {n: p.avant, s: +x.s - m * MIN, e: +x.s, k: 'av'}; }
 function prepNow(){ const N = Date.now(); for (const x of allEvs()) { const r = prepFor(x); if (r && N >= r.start && N < Math.min(r.dep + 5 * MIN, +x.s)) return r; } return null; }
@@ -427,7 +428,7 @@ function moment(){
   if (F && !(T && T.dur * MIN - elapsed(T) <= MARGE * MIN)) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: F.sl.n + '.', sub: 'Ton créneau réservé, au calme.', from: F.sl.s, to: F.sl.e, goal: 'fin du créneau', pick: F.t};
   if (T) { const left = T.dur * MIN - elapsed(T), to = Math.round((N + left) / MIN) * MIN, A = avantOf(T.x);
     if (A && N >= A.s) return {kind: 'libre', bg: PAL.prep[0], fg: PAL.prep[1], big: A.n + '.', sub: `Pour ${shortT(T).toLowerCase()}, à ${hmw(to)}.`, from: A.s, to, goal: 'ça commence', pick: null};
-    if (A) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: `Ensuite : ${A.n.replace(/^./, c => c.toLowerCase())}, à ${hmw(A.s)}.`, from: Math.max(to - T.dur * MIN, A.s - 3 * 3600e3), to: A.s, goal: 'tu t’y mets', pick};
+    if (A) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: `Ensuite : ${A.n.replace(/^./, c => c.toLowerCase())}, à ${hmw(A.s)}.${A.k === 'prep' ? ` Départ à ${hmw(A.dep)}, ${fmtD(A.tr)} de trajet.` : ''}`, from: Math.max(to - T.dur * MIN, A.s - 3 * 3600e3), to: A.s, goal: 'tu t’y mets', pick};
     return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: pick ? 'Une tâche t’attend, si tu veux.' : 'Rien à préparer pour la suite.', from: to - T.dur * MIN, to, goal: 'ça commence', pick}; }
   const W = workNow();
   if (W) { const lunch = W.label === 'Pause déjeuner'; return {kind: 'libre', bg: lunch ? PAL.rien[0] : PAL.libre[0], fg: lunch ? PAL.rien[1] : PAL.libre[1], big: W.label + '.', sub: lunch ? `Tu reprends à ${hmw(W.e)}.` : pick ? 'Une tâche t’attend, si tu veux.' : `Jusqu’à ${hmw(W.e)}.`, from: W.s, to: W.e, goal: W.goal, pick: lunch ? null : pick}; }
@@ -463,7 +464,7 @@ function evsOn(A, Z){ const out = (evs || []).filter(x => !x.allDay && !hidEv(x)
   for (const r of routs(d)) { const [h, m] = r.at.split(':').map(Number), s = new Date(A); s.setHours(h, m || 0, 0, 0); if (+s >= A && +s < Z && !(sameDay(+s) && rState(r.id) === 'skip')) out.push({title: r.title, s, e: new Date(+s + r.dur * 60000), rid: r.id}); }
   return out; }
 function dayItems(d){ const a = new Date(d); a.setHours(0, 0, 0, 0); const A = +a, Z = A + 864e5, inD = x => x >= A && x < Z, out = [];
-  for (const x of evsOn(A, Z)) { const v = avantOf(x); if (v && inD(v.s)) out.push({at: v.s, t: hmw(v.s), n: v.n, k: v.k === 'rout' ? 'rout' : 'rdv'}); }
+  for (const x of evsOn(A, Z)) { const v = avantOf(x); if (v && inD(v.s)) out.push({at: v.s, t: hmw(v.s), n: v.n, k: v.k === 'rout' ? 'rout' : 'rdv'}); if (v && v.k === 'prep' && inD(v.dep)) out.push({at: v.dep, t: hmw(v.dep), n: `Partir · ${fmtD(v.tr)} de trajet, arrivée ${hmw(v.arr)}`, k: 'rdv'}); }
   for (const t of all().filter(t => t.status !== 'done')) {
     for (const sl of (t.slots || [])) if (inD(sl.s)) out.push({at: sl.s, t: `${hmw(sl.s)} – ${hmw(sl.e)}`, n: t.title, k: 'fond'});
     if (t.msg && t.sendAt && inD(t.sendAt)) out.push({at: t.sendAt, t: hmw(t.sendAt), n: t.title, k: 'msg'});
