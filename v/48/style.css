@@ -329,3 +329,19 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .scr.mom.act{min-height:75vh}
 .scr.mom.act #spath{margin-top:auto;padding-top:22px}
 .scr.mom.act .sbig{font-size:36px}
+.scr.mom{min-height:75vh}
+.scr.mom #spath{margin-top:auto;padding-top:22px}
+.ec{position:fixed;inset:0;z-index:100;background:#121212;color:#c9c9c9;font-family:inherit}
+.ec .ecg{position:absolute;inset:0;background:#5b7cff;opacity:0;transition:opacity .4s,background .6s}
+.ec.down .ecg{opacity:1}.ec.down.go .ecg{background:#3fe09a}
+.ec .ecn{position:absolute;inset:0;padding:calc(env(safe-area-inset-top,0px) + 22px) 20px 20px;overflow:auto}
+.ec.down .ecn{visibility:hidden}
+.ech{display:flex;justify-content:space-between;align-items:center}.ech h4{color:#eee;font-size:22px;font-weight:600;margin:0}
+.ecok{border:0;background:none;color:#e0b25a;font:600 16px inherit;padding:6px 0 6px 14px}
+.ecm{color:#777;font-size:13px;margin:6px 0 16px}
+.ecl div{font-size:16px;line-height:1.55}.ecl .dn{color:#666;text-decoration:line-through}
+.eci{width:100%;border:0;background:none;color:#ddd;font:16px inherit;padding:2px 0;outline:none;caret-color:#e0b25a}
+.ecp{font-size:16px;line-height:1.55;color:#eee;margin-top:14px}
+.ecb svg{display:block}
+.ec .eci{background:none!important;border:0!important;box-shadow:none!important;outline:none!important;border-radius:0!important;min-height:0!important;padding:2px 0!important;color:#ddd!important}
+.ec .eci::placeholder{color:#555}
