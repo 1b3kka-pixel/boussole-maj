@@ -3,6 +3,12 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const EST = [5, 15, 30, 60, 90, 120];
+// Le temps se compte en chansons (environ 4 min), jamais en heures ni en minutes.
+const SONG = 4 * 60e3, SONG_R = 3.5 * 60e3;
+const nbW = n => n <= 1 ? 'une' : n === 2 ? 'deux' : n === 3 ? 'trois' : 'quelques';
+const inSongs = ms => { const n = Math.round(ms / SONG); return ms <= 1.5 * SONG ? 'dans une chanson' : n <= 3 ? `dans ${nbW(n)} chansons` : ms <= 45 * 60e3 ? 'dans quelques chansons' : ms <= 3 * 3600e3 ? 'dans un bon moment' : 'plus tard'; };
+const songsLeft = ms => { const n = Math.max(1, Math.round(ms / SONG)); return n <= 1 ? 'une chanson' : n <= 3 ? nbW(n) + ' chansons' : n <= 10 ? 'quelques chansons' : 'beaucoup de chansons'; };
+let mus = null, musAt = 0;
 const fmtD = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); };
 const hm = d => new Date(d).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
 const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -205,7 +211,7 @@ function depSignal(r){ if (muteOn()) return; const N = Date.now(), sig = prepSig
   chime(end ? 3 : 2); if (BS.blink) BS.blink().catch(() => {}); }
 
 /* ---------- notifications (même app fermée) ---------- */
-const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Encore 15 minutes. C’est le moment de commencer à terminer.', five: 'Encore 5 minutes.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous est dans 15 minutes. Prépare-toi.', ev: 'Ton rendez-vous commence dans 5 minutes.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans 5 minutes, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', ferie: 'Demain, tu ne travailles pas. Boucle aujourd’hui ce qui doit l’être.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
+const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Plus que quelques chansons. C’est le moment de commencer à terminer.', five: 'Dernière chanson.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous arrive bientôt. Prépare-toi.', ev: 'Ton rendez-vous commence dans une chanson.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans une chanson, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', ferie: 'Demain, tu ne travailles pas. Boucle aujourd’hui ce qui doit l’être.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
 function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
@@ -213,8 +219,8 @@ function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const prepIds = new Set();
   for (const x of (evs || [])) { const r = prepFor(x); if (!r) continue; prepIds.add(x.id); const sg = prepSignals(r);
     sg.forEach((t, i) => { const end = t >= r.dep, st = stepAt(r, t), left = fmtD(Math.round((r.dep - t) / MIN));
-      add(t, end ? `C’est l’heure de partir. ${r.objs.join(', ')}.` : i === 0 ? `C’est le moment de te préparer : ${st.n.toLowerCase()}. Départ dans ${left}.` : `${st.s === t ? 'Maintenant' : 'Toujours'} : ${st.n.toLowerCase()}. Départ dans ${left}.`, end ? 'dep10' : 'dep' + Math.min(9, i + 1)); });
-    if (r.steps.length) add(r.start - 30 * MIN, 'Dans 30 minutes, tu commences à te préparer.');
+      add(t, end ? `C’est l’heure de partir. ${r.objs.join(', ')}.` : i === 0 ? `C’est le moment de te préparer : ${st.n.toLowerCase()}.` : `${st.s === t ? 'Maintenant' : 'Toujours'} : ${st.n.toLowerCase()}.`, end ? 'dep10' : 'dep' + Math.min(9, i + 1)); });
+    if (r.steps.length) add(r.start - 30 * MIN, 'Bientôt, tu commences à te préparer.');
     if (r.p.veille) { const v = new Date(+x.s - 864e5); v.setHours(21, 30, 0, 0); if (+v < r.start) add(+v, r.p.veille); } }
   const P = planOn();
   if (P) for (const b of sched(P)) { if (b.t.status === 'done') continue; add(b.s, MSG.start); if (b.e - b.s >= 25 * 60e3) add(b.e - MARGE * 60e3, MSG.marge); if (b.e - b.s >= 10 * 60e3) add(b.e - 5 * 60e3, MSG.five); add(b.e, MSG.end); }
@@ -416,13 +422,13 @@ function moment(){
     const gone = N >= R.dep, ready = !gone && j != null && j >= n, c = R.steps[ci], last = ci === n - 1, u = gone || ready ? 3 : urgI(ci, n);
     return {kind: 'depart', R, ci, gone: gone || ready, bg: URG_BG[u], fg: URG_FG[u], from: R.start, to: R.dep, goal: 'tu pars',
       big: gone ? 'Pars maintenant.' : ready ? 'Tout est prêt.' : c.n + '.',
-      sub: gone ? `${shortT(R.x)} à ${hmw(R.x.s)}.` : ready ? `Tu pars à ${hmw(R.dep)}.` : last ? 'Dernière étape avant de partir.' : 'Ensuite : ' + R.steps[ci + 1].n.toLowerCase() + '.',
+      sub: gone ? `${shortT(R.x)}.` : ready ? `Tu pars ${inSongs(R.dep - N)}.` : last ? 'Dernière étape avant de partir.' : 'Ensuite : ' + R.steps[ci + 1].n.toLowerCase() + '.',
       live: liveLine(R), objs: gone || ready || last ? R.objs : null, btn: gone || ready ? null : {label: 'C’est fait', act: 'stepok'}}; }
   const T = target();
   if (T && T.kind !== 'wait') { const el = elapsed(T), dur = T.dur * MIN, begin = N - el, end = begin + dur, left = end - N;
     if (T.ev) return {kind: 'rdv', bg: PAL.rdv[0], fg: PAL.rdv[1], big: shortT(T) + '.', sub: 'Rendez-vous en cours.', from: begin, to: end, goal: 'fin'};
     const m = dur >= 25 * MIN ? MARGE * MIN : Math.max(2 * MIN, dur / 3), run = !!T.runAt || T.plan;
-    const sub = !run ? 'En pause.' : left > m ? `Encore ${fmtD((left - m) / MIN)} tranquille, puis tu termines.` : left > 0 ? 'C’est le moment de terminer.' : 'Le temps prévu est passé. Termine quand tu peux.';
+    const sub = !run ? 'En pause.' : left > m ? `Encore ${songsLeft(left - m)} tranquille, puis tu termines.` : left > 0 ? 'C’est le moment de terminer.' : 'Le temps prévu est passé. Termine quand tu peux.';
     return {kind: 'tache', bg: PAL.tache[0], fg: PAL.tache[1], big: shortT(T) + '.', sub, from: begin, to: end, goal: left >= 0 ? 'tu finis' : 'prévu jusqu’à', paused: !run,
       btn: T.plan ? {label: 'Fait', act: 'pdone', t: T.tid} : {label: 'J’ai fini', act: 'finish'}, more: T.plan ? [] : [[run ? 'Pause' : 'Reprendre', run ? 'pause' : 'resume'], ['Plus tard', 'later']], id: T.key}; }
   if (douxOn()) { const hot = todo().filter(t => t.status === 'todo' && qOf(t) === 0 && !skip.includes(t.id))[0] || null;
@@ -431,11 +437,11 @@ function moment(){
   const F = fondNow();
   if (F && !(T && T.dur * MIN - elapsed(T) <= MARGE * MIN)) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: F.sl.n + '.', sub: 'Ton créneau réservé, au calme.', from: F.sl.s, to: F.sl.e, goal: 'fin du créneau', pick: F.t};
   if (T) { const left = T.dur * MIN - elapsed(T), to = Math.round((N + left) / MIN) * MIN, A = avantOf(T.x);
-    if (A && N >= A.s) return {kind: 'libre', bg: PAL.prep[0], fg: PAL.prep[1], big: A.n + '.', sub: `Pour ${shortT(T).toLowerCase()}, à ${hmw(to)}.`, from: A.s, to, goal: 'ça commence', pick: null};
-    if (A) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: `Ensuite : ${A.n.replace(/^./, c => c.toLowerCase())}, à ${hmw(A.s)}.${A.k === 'prep' ? ` Départ à ${hmw(A.dep)}${A.bus && A.bus.at ? '' : ', ' + fmtD(A.tr) + ' de trajet'}.` : ''}`, from: Math.max(to - T.dur * MIN, A.s - 3 * 3600e3), to: A.s, goal: 'tu t’y mets', pick, live: A.k === 'prep' && A.bus && A.bus.at ? ticketHtml(A.bus, A.leave, A.arr) : ''};
+    if (A && N >= A.s) return {kind: 'libre', bg: PAL.prep[0], fg: PAL.prep[1], big: A.n + '.', sub: `Pour ${shortT(T).toLowerCase()}, ${inSongs(to - N)}.`, from: A.s, to, goal: 'ça commence', pick: null};
+    if (A) return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: `Ensuite : ${A.n.replace(/^./, c => c.toLowerCase())}, ${inSongs(A.s - N)}.`, from: Math.max(to - T.dur * MIN, A.s - 3 * 3600e3), to: A.s, goal: 'tu t’y mets', pick, live: A.k === 'prep' && A.bus && A.bus.at ? ticketHtml(A.bus, A.leave, A.arr) : ''};
     return {kind: 'libre', bg: PAL.libre[0], fg: PAL.libre[1], big: 'Un moment pour toi.', sub: pick ? 'Une tâche t’attend, si tu veux.' : 'Rien à préparer pour la suite.', from: to - T.dur * MIN, to, goal: 'ça commence', pick}; }
   const W = workNow();
-  if (W) { const lunch = W.label === 'Pause déjeuner'; return {kind: 'libre', bg: lunch ? PAL.rien[0] : PAL.libre[0], fg: lunch ? PAL.rien[1] : PAL.libre[1], big: W.label + '.', sub: lunch ? `Tu reprends à ${hmw(W.e)}.` : pick ? 'Une tâche t’attend, si tu veux.' : `Jusqu’à ${hmw(W.e)}.`, from: W.s, to: W.e, goal: W.goal, pick: lunch ? null : pick}; }
+  if (W) { const lunch = W.label === 'Pause déjeuner'; return {kind: 'libre', bg: lunch ? PAL.rien[0] : PAL.libre[0], fg: lunch ? PAL.rien[1] : PAL.libre[1], big: W.label + '.', sub: lunch ? `Tu reprends ${inSongs(W.e - N)}.` : pick ? 'Une tâche t’attend, si tu veux.' : `Tu finis ${inSongs(W.e - N)}.`, from: W.s, to: W.e, goal: W.goal, pick: lunch ? null : pick}; }
   return {kind: 'libre', bg: PAL.rien[0], fg: PAL.rien[1], big: pick ? 'Un moment pour toi.' : 'Rien de prévu.', sub: nextDayTxt() || (pick ? 'Une tâche t’attend, si tu veux.' : 'Profite.'), pick}; }
 /* journées d’alternance : entreprise ou école (calendrier SCHOOL) */
 const DAYLBL = {travail: 'En entreprise', ecole: 'À l’école'};
@@ -512,6 +518,19 @@ function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12,
   const weRow = wkn.length ? `<div class="wkd wke">${wkn.map(tile).join('')}</div>` : '';
   return `<section class="card wk"><h2><span class="tag"></span>${we ? 'Ce week-end' : 'Cette semaine'}</h2>${we ? weRow + '<p class="wkl">La semaine prochaine</p>' : ''}<div class="wkd">${days.map(tile).join('')}</div>${we ? '' : weRow}${ferieHtml()}</section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${ecbHtml()}${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
+function songHtml(M){ const N = Date.now(); let from = M.from, to = M.to;
+  if (M.kind === 'depart' && !M.gone) { const c = M.R.steps[M.ci]; from = c.s; to = c.e; }
+  if (!to || M.gone) return '';
+  if (from > N) from = N;
+  const rem = to - N, real = M.kind === 'depart' && mus && mus.playing && mus.dur > 0;
+  let prog, rest, title = '', who = '';
+  if (real) { const cr = Math.max(0, mus.dur - mus.pos); prog = Math.min(1, mus.pos / mus.dur); rest = Math.max(0, Math.round((rem - cr) / SONG_R)); title = mus.title || 'Ta musique'; who = mus.artist || ''; }
+  else { const el = N - from, k = Math.floor(el / SONG), n = Math.max(1, Math.round((to - from) / SONG)); prog = Math.min(1, (el - k * SONG) / SONG); rest = Math.max(0, n - 1 - k); }
+  const end = M.kind === 'depart' ? 'Cette étape est finie. Passe à la suite.' : M.kind === 'tache' ? 'Le temps prévu est passé.' : 'C’est maintenant.';
+  const txt = rem <= 0 ? end : rest === 0 ? (M.kind === 'depart' ? 'Dernière chanson pour cette étape.' : 'Dernière chanson.') : rest > 10 ? 'Encore beaucoup de chansons après celle-ci.' : rest === 1 ? 'Encore une chanson après celle-ci.' : `Encore ${nbW(rest)} chansons après celle-ci.`;
+  const q = rem <= 0 ? '' : `<div class="sq">${'<i></i>'.repeat(Math.min(rest, 10))}</div>`;
+  const ask = M.kind === 'depart' && BS.native && sig && sig.v >= 6 && mus && !mus.access && !settings.musNo ? '<button class="more" data-act="musacc">Suivre ma musique quand j’en écoute</button>' : '';
+  return `<div class="songs"><div class="sc">${real ? `<b>${esc(title)}</b>${who ? `<small>${esc(who)}</small>` : ''}` : '<b>Cette chanson</b>'}<div class="pb"><i style="width:${(rem <= 0 ? 1 : prog) * 100}%"></i></div></div><p class="st">${txt}</p>${q}${ask}</div>`; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
   const T = Math.max(1, M.to - M.from), p = Math.min(1, Math.max(0, (N - M.from) / T)); let segs, labs = '';
@@ -523,15 +542,17 @@ function pathHtml(M){ const N = Date.now();
   return `<div class="path"><div class="tr"><div class="lb">il est ${hm(N)} · ${left > 0 ? 'encore ' + fmtD(left) : left === 0 ? 'c’est maintenant' : 'depuis ' + fmtD(-left)}</div><div class="track">${segs}<span class="knob" style="left:${p * 100}%"></span></div>${labs}</div><div class="tg"><small>${M.goal}</small><strong>${hm(M.to)}</strong></div></div>`; }
 function btnHtml(M){ let h = '';
   if (M.btn) h += `<button class="go" data-act="${M.btn.act}"${M.btn.t ? ` data-t="${esc(M.btn.t)}"` : ''}>${esc(M.btn.label)}</button>`;
-  else if (M.pick) h += `<button class="go" data-act="start">Commencer : ${esc(shortT(M.pick))}</button>`;
-  const more = M.more || (M.pick ? [['Pas maintenant', 'skip'], ['Demain', 'tomorrow']] : []);
+  const more = M.more || (M.pick ? [['Demain', 'tomorrow']] : []);
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
-function drawScreen(M){ const s = $('#scr'); if (!s) return; const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
-  setTxt('#skind', M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment'); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
+function drawScreen(M){ const s = $('#scr'); if (!s) return;
+  // La tuile entière est le bouton : un toucher n'importe où lance la tâche proposée (pas de « Commencer » ni « Pas maintenant »).
+  const tap = M.pick && !M.btn; if (tap) { const gen = /^(Un moment pour toi|Rien de prévu|En entreprise|À l’école)/.test(M.big); M = {...M, big: shortT(M.pick) + '.', sub: gen || /Une tâche t’attend/.test(M.sub) ? 'Le temps de ' + songsLeft((M.pick.est || 15) * MIN) + '.' : M.sub}; s.dataset.act = 'start'; s.dataset.id = M.pick.id; } else if (s.dataset.act) { delete s.dataset.act; delete s.dataset.id; } const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
+  setTxt('#skind', tap ? '<span class="ring"></span>Touche quand tu y vas' : M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment', 1); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
   const ob = $('#sobj'), k = M.objs ? M.objs.join('|') : ''; if (ob.dataset.k !== k) { ob.innerHTML = M.objs ? objsHtml({objs: M.objs}) : ''; ob.dataset.k = k; }
-  setTxt('#spath', pathHtml(M), 1);
+  if (M.kind === 'depart' && BS.music && Date.now() - musAt > 3000) { musAt = Date.now(); BS.music().then(r => { mus = r; }); }
+  setTxt('#spath', songHtml(M), 1);
   const b = $('#sbtn'), bh = btnHtml(M); if (b.dataset.k !== bh) { b.innerHTML = bh; b.dataset.k = bh; } }
 function renderNow(){ return screenHtml(); }
 function chipsHtml(o){
@@ -608,6 +629,7 @@ sky(); setInterval(sky, 60e3);
 /* ---------- actions ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.id === 'scr' && (fanOpen || muteOpen || e.target.closest('button,a,input,textarea,#fan,.imps,.dov,.tk,.objs'))) return;
   const act = b.dataset.act, hold = b.closest('[data-id]'), t = hold ? tasks[hold.dataset.id] : null;
   if (act === 'icspaste') { (BS.paste ? BS.paste() : Promise.resolve('')).then(v => setIcs(v)); return; }
   if (act === 'gtasks') { gtConnect(); return; }
@@ -636,6 +658,7 @@ document.addEventListener('click', e => {
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
   if (act === 'ecoute') { ecOpen(); return; }
+  if (act === 'musacc') { BS.musicSetting && BS.musicSetting(); return; }
   if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
   if (act === 'triptest') { const N = Date.now(), x = (evs || []).filter(e => e.loc && !e.allDay && +e.e > N).sort((a, b) => a.s - b.s)[0];
     if (!x) { tripTest = 'Aucun rendez-vous à venir avec une adresse dans ton agenda.'; render(); return; }

@@ -542,13 +542,14 @@ function pathHtml(M){ const N = Date.now();
   return `<div class="path"><div class="tr"><div class="lb">il est ${hm(N)} · ${left > 0 ? 'encore ' + fmtD(left) : left === 0 ? 'c’est maintenant' : 'depuis ' + fmtD(-left)}</div><div class="track">${segs}<span class="knob" style="left:${p * 100}%"></span></div>${labs}</div><div class="tg"><small>${M.goal}</small><strong>${hm(M.to)}</strong></div></div>`; }
 function btnHtml(M){ let h = '';
   if (M.btn) h += `<button class="go" data-act="${M.btn.act}"${M.btn.t ? ` data-t="${esc(M.btn.t)}"` : ''}>${esc(M.btn.label)}</button>`;
-  else if (M.pick) h += `<button class="go" data-act="start">Commencer : ${esc(shortT(M.pick))}</button>`;
-  const more = M.more || (M.pick ? [['Pas maintenant', 'skip'], ['Demain', 'tomorrow']] : []);
+  const more = M.more || (M.pick ? [['Demain', 'tomorrow']] : []);
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
-function drawScreen(M){ const s = $('#scr'); if (!s) return; const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
-  setTxt('#skind', M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment'); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
+function drawScreen(M){ const s = $('#scr'); if (!s) return;
+  // La tuile entière est le bouton : un toucher n'importe où lance la tâche proposée (pas de « Commencer » ni « Pas maintenant »).
+  const tap = M.pick && !M.btn; if (tap) { const gen = /^(Un moment pour toi|Rien de prévu|En entreprise|À l’école)/.test(M.big); M = {...M, big: shortT(M.pick) + '.', sub: gen || /Une tâche t’attend/.test(M.sub) ? 'Le temps de ' + songsLeft((M.pick.est || 15) * MIN) + '.' : M.sub}; s.dataset.act = 'start'; s.dataset.id = M.pick.id; } else if (s.dataset.act) { delete s.dataset.act; delete s.dataset.id; } const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
+  setTxt('#skind', tap ? '<span class="ring"></span>Touche quand tu y vas' : M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment', 1); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
   const ob = $('#sobj'), k = M.objs ? M.objs.join('|') : ''; if (ob.dataset.k !== k) { ob.innerHTML = M.objs ? objsHtml({objs: M.objs}) : ''; ob.dataset.k = k; }
   if (M.kind === 'depart' && BS.music && Date.now() - musAt > 3000) { musAt = Date.now(); BS.music().then(r => { mus = r; }); }
   setTxt('#spath', songHtml(M), 1);
@@ -628,6 +629,7 @@ sky(); setInterval(sky, 60e3);
 /* ---------- actions ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.id === 'scr' && (fanOpen || muteOpen || e.target.closest('button,a,input,textarea,#fan,.imps,.dov,.tk,.objs'))) return;
   const act = b.dataset.act, hold = b.closest('[data-id]'), t = hold ? tasks[hold.dataset.id] : null;
   if (act === 'icspaste') { (BS.paste ? BS.paste() : Promise.resolve('')).then(v => setIcs(v)); return; }
   if (act === 'gtasks') { gtConnect(); return; }
