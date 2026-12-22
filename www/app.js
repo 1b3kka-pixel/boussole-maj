@@ -988,7 +988,9 @@ Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"social":fa
 /* ---------- tâches de progression PM, jours en entreprise ---------- */
 const PM = (window.PERSO && PERSO.pm) || [];
 function isoWeek(d){ const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); }
-function pmTasks(){ const n = new Date(); if (weekMode(n) !== 'travail') return;
+// Dec 22 : elle a demandé de retirer les tâches de progression PM (trop nombreuses). On n'en crée plus et on retire celles qui restent à faire.
+function pmTasks(){ let ch = false; for (const t of all()) if (t.ai === 'pm' && t.status !== 'done') { delete tasks[t.id]; ch = true; } if (ch) { saveTasks(); render(); } }
+function pmTasksOld(){ const n = new Date(); if (weekMode(n) !== 'travail') return;
   const wd = ((n.getDay() + 6) % 7) + 1, wk = wkKey(n), iw = isoWeek(n), mo = n.getFullYear() + '-' + (n.getMonth() + 1);
   const done = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]); let add = 0;
   for (const p of PM) { if (wd < p.d) continue; if (p.f === '2w' && iw % 2) continue;
