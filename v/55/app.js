@@ -85,7 +85,7 @@ const ferLbl = d => offOf(d) ? 'off' : 'férié';
 const ferie = (d = new Date()) => { const o = offOf(d); if (o) return o; const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
   if (wd > 5 || ferie(d)) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
-const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // les jours en entreprise seulement, sans rien demander
+const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00', ecole: '17:30', x: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // tous les jours (elle y va toujours), sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
 function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
 function rState(id){ const r = settings.rday; return r && r.day === today() ? r[id] || null : null; }
@@ -555,6 +555,8 @@ function drawScreen(M){ const s = $('#scr'); if (!s) return;
   setTxt('#spath', songHtml(M), 1);
   const b = $('#sbtn'), bh = btnHtml(M); if (b.dataset.k !== bh) { b.innerHTML = bh; b.dataset.k = bh; } }
 function renderNow(){ return screenHtml(); }
+function duoDots(){ const d = $('#duo'), o = $('#duod'); if (!d || !o) return; const i = d.scrollLeft > d.clientWidth / 2 ? 1 : 0; [...o.children].forEach((x, k) => x.classList.toggle('on', k === i)); }
+document.addEventListener('scroll', e => { if (e.target && e.target.id === 'duo') duoDots(); }, {capture: true, passive: true});
 function chipsHtml(o){
   return '' +
   EST.map(m => `<button class="chip ${o.est === m ? 'on' : ''}" data-act="set" data-f="est" data-v="${m}">${fmtD(m)}</button>`).join('') +
@@ -612,8 +614,10 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
-  const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  // Glisser la première tuile de droite à gauche révèle la semaine (sa place sous la tuile est supprimée).
+  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : 0; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane">${renderNow()}</div><div class="pane pw">${weekHtml()}</div></div><div class="duod" id="duod"><i></i><i></i></div>`;
+  { const d = $('#duo'); if (dx) d.scrollLeft = dx; duoDots(); }
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
@@ -988,7 +992,9 @@ Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"social":fa
 /* ---------- tâches de progression PM, jours en entreprise ---------- */
 const PM = (window.PERSO && PERSO.pm) || [];
 function isoWeek(d){ const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); }
-function pmTasks(){ const n = new Date(); if (weekMode(n) !== 'travail') return;
+// Dec 22 : elle a demandé de retirer les tâches de progression PM (trop nombreuses). On n'en crée plus et on retire celles qui restent à faire.
+function pmTasks(){ let ch = false; for (const t of all()) if (t.ai === 'pm' && t.status !== 'done') { delete tasks[t.id]; ch = true; } if (ch) { saveTasks(); render(); } }
+function pmTasksOld(){ const n = new Date(); if (weekMode(n) !== 'travail') return;
   const wd = ((n.getDay() + 6) % 7) + 1, wk = wkKey(n), iw = isoWeek(n), mo = n.getFullYear() + '-' + (n.getMonth() + 1);
   const done = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]); let add = 0;
   for (const p of PM) { if (wd < p.d) continue; if (p.f === '2w' && iw % 2) continue;

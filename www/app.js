@@ -555,6 +555,8 @@ function drawScreen(M){ const s = $('#scr'); if (!s) return;
   setTxt('#spath', songHtml(M), 1);
   const b = $('#sbtn'), bh = btnHtml(M); if (b.dataset.k !== bh) { b.innerHTML = bh; b.dataset.k = bh; } }
 function renderNow(){ return screenHtml(); }
+function duoDots(){ const d = $('#duo'), o = $('#duod'); if (!d || !o) return; const i = d.scrollLeft > d.clientWidth / 2 ? 1 : 0; [...o.children].forEach((x, k) => x.classList.toggle('on', k === i)); }
+document.addEventListener('scroll', e => { if (e.target && e.target.id === 'duo') duoDots(); }, {capture: true, passive: true});
 function chipsHtml(o){
   return '' +
   EST.map(m => `<button class="chip ${o.est === m ? 'on' : ''}" data-act="set" data-f="est" data-v="${m}">${fmtD(m)}</button>`).join('') +
@@ -612,8 +614,10 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
-  const su = setupHtml(); $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + renderNow();
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + weekHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  // Glisser la première tuile de droite à gauche révèle la semaine (sa place sous la tuile est supprimée).
+  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : 0; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane">${renderNow()}</div><div class="pane pw">${weekHtml()}</div></div><div class="duod" id="duod"><i></i><i></i></div>`;
+  { const d = $('#duo'); if (dx) d.scrollLeft = dx; duoDots(); }
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 

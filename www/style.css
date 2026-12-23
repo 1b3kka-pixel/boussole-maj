@@ -360,3 +360,10 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 #scr[data-act]{cursor:pointer}
 .scr .k .ring{width:10px;height:10px;border-radius:50%;background:currentColor;display:inline-block;margin-right:8px;vertical-align:1px;animation:ringp 2s infinite}
 @keyframes ringp{0%{box-shadow:0 0 0 0 rgba(255,255,255,.55)}70%{box-shadow:0 0 0 10px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
+/* la tuile du moment et, en glissant vers la gauche, la semaine */
+.duo{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -14px;padding:0 14px;gap:28px;scroll-padding:0 14px;overscroll-behavior-x:contain}
+.duo::-webkit-scrollbar{display:none}
+.duo>.pane{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;min-width:0}
+.duo>.pw .card.wk{min-height:75vh;margin:0 0 16px;display:flex;flex-direction:column;justify-content:center}
+.duod{display:flex;justify-content:center;gap:7px;margin:-6px 0 14px}.duod i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.25;transition:opacity .3s}.duod i.on{opacity:.8}
+.pfocus #duo{scroll-snap-align:start;scroll-snap-stop:always}
