@@ -345,17 +345,6 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .ecb svg{display:block}
 .ec .eci{background:none!important;border:0!important;box-shadow:none!important;outline:none!important;border-radius:0!important;min-height:0!important;padding:2px 0!important;color:#ddd!important}
 .ec .eci::placeholder{color:#555}
-/* le temps en chansons (pas de chiffres) */
-.mom .songs{margin-top:auto;padding-top:18px}
-.mom .songs .sc{background:rgba(0,0,0,.16);border-radius:18px;padding:14px 16px}
-.mom .songs .sc b{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mom .songs .sc small{display:block;font-size:12.5px;opacity:.75;margin-top:2px}
-.mom .songs .pb{height:6px;border-radius:3px;background:rgba(255,255,255,.3);margin-top:12px;overflow:hidden}
-.mom .songs .pb i{display:block;height:100%;background:currentColor;border-radius:3px;transition:width 1s linear}
-.mom .songs .st{font-size:15px;font-weight:600;margin:14px 0 0;line-height:1.35}
-.mom .songs .sq{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.mom .songs .sq i{width:30px;height:30px;border-radius:9px;background:currentColor;opacity:.22}
-.mom .songs .more{margin-top:12px}
 /* la tuile entière est le bouton */
 #scr[data-act]{cursor:pointer}
 .scr .k .ring{width:10px;height:10px;border-radius:50%;background:currentColor;display:inline-block;margin-right:8px;vertical-align:1px;animation:ringp 2s infinite}
@@ -367,3 +356,13 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .duo>.pw .card.wk{min-height:75vh;margin:0 0 16px;display:flex;flex-direction:column;justify-content:center}
 .duod{display:flex;justify-content:center;gap:7px;margin:-6px 0 14px}.duod i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.25;transition:opacity .3s}.duod i.on{opacity:.8}
 .pfocus #duo{scroll-snap-align:start;scroll-snap-stop:always}
+/* signal dans l'app : phare en couleur (fond qui flashe + cercle qui envoie des ondes, un toucher arrête) */
+.dov{justify-content:flex-start;padding-top:54px}
+.dov.fl{animation:dovfl .64s steps(1) 6}
+@keyframes dovfl{50%{filter:brightness(1.45) saturate(.7)}}
+.dov .dc{position:relative;width:96px;height:96px;margin:auto auto}
+.dov .dc b{position:absolute;inset:0;border-radius:50%;background:#fff;box-shadow:0 0 40px 10px rgba(255,255,255,.5);animation:dcbr 1.6s ease-in-out infinite}
+.dov .dc i{position:absolute;inset:0;border-radius:50%;border:3px solid #fff;animation:dcw 1.6s ease-out infinite}.dov .dc i+i{animation-delay:.8s}
+@keyframes dcw{0%{transform:scale(1);opacity:.9}100%{transform:scale(3);opacity:0}}
+@keyframes dcbr{50%{transform:scale(1.08)}}
+.dov .dh{font-size:13px;opacity:.7;margin-bottom:18px}

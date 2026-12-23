@@ -3,12 +3,8 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const EST = [5, 15, 30, 60, 90, 120];
-// Le temps se compte en chansons (environ 4 min), jamais en heures ni en minutes.
-const SONG = 4 * 60e3, SONG_R = 3.5 * 60e3;
-const nbW = n => n <= 1 ? 'une' : n === 2 ? 'deux' : n === 3 ? 'trois' : 'quelques';
-const inSongs = ms => { const n = Math.round(ms / SONG); return ms <= 1.5 * SONG ? 'dans une chanson' : n <= 3 ? `dans ${nbW(n)} chansons` : ms <= 45 * 60e3 ? 'dans quelques chansons' : ms <= 3 * 3600e3 ? 'dans un bon moment' : 'plus tard'; };
-const songsLeft = ms => { const n = Math.max(1, Math.round(ms / SONG)); return n <= 1 ? 'une chanson' : n <= 3 ? nbW(n) + ' chansons' : n <= 10 ? 'quelques chansons' : 'beaucoup de chansons'; };
-let mus = null, musAt = 0;
+// Dec 23 : les chansons sont retirées (elle ne s'y retrouvait pas). Le temps se dit en mots simples, jamais en chiffres.
+const inSongs = ms => ms <= 10 * 60e3 ? 'bientôt' : ms <= 45 * 60e3 ? 'dans un moment' : ms <= 3 * 3600e3 ? 'dans un bon moment' : 'plus tard';
 const fmtD = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); };
 const hm = d => new Date(d).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
 const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -53,7 +49,7 @@ function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
   return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
   <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
 let sig = null, appV = '';
-function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (r && r.v >= 3 && BS.setSigStyle) BS.setSigStyle(settings.sigStyle || 1); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
+function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (r && r.v >= 7 && !settings.sig6) { settings = {...settings, sigStyle: 6, sig6: true}; saveSettings(); } if (r && r.v >= 3 && BS.setSigStyle) BS.setSigStyle(settings.sigStyle || (r.v >= 7 ? 6 : 1)); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
 setTimeout(sigRefresh, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sigRefresh, 800); });
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -206,12 +202,13 @@ let lastSigAt = 0, ovT = null;
 function depSignal(r){ if (muteOn()) return; const N = Date.now(), sig = prepSignals(r).filter(t => t <= N && N - t < 60e3).pop(); if (!sig || sig === lastSigAt) return;
   lastSigAt = sig; const ov = $('#dov'); if (!ov) return; const end = sig >= r.dep, st = stepAt(r, sig), lastStep = st === r.steps[r.steps.length - 1];
   ov.style.background = end ? 'var(--tim)' : st.c;
-  ov.innerHTML = end ? `<div class="w">Pars</div><div class="objs big">${objsHtml(r)}</div>` : `<div class="s">${st.s === sig ? 'Maintenant' : 'Toujours'}</div><div class="w">${esc(st.n)}</div><div class="s">départ dans ${fmtD(Math.round((r.dep - sig) / MIN))}</div>${lastStep ? `<div class="objs big">${objsHtml(r)}</div>` : ''}`;
-  ov.classList.add('on'); ov.onclick = () => ov.classList.remove('on'); clearTimeout(ovT); ovT = setTimeout(() => ov.classList.remove('on'), end ? 9000 : 5000);
-  chime(end ? 3 : 2); if (BS.blink) BS.blink().catch(() => {}); }
+  ov.innerHTML = end ? `<div class="w">Pars</div><div class="objs big">${objsHtml(r)}</div>` : `<div class="s">${st.s === sig ? 'Maintenant' : 'Toujours'}</div><div class="w">${esc(st.n)}</div>${lastStep ? `<div class="objs big">${objsHtml(r)}</div>` : ''}`;
+  ov.innerHTML += '<div class="dc"><i></i><i></i><b></b></div><div class="dh">Touche le cercle</div>';
+  ov.classList.remove('fl'); void ov.offsetWidth; ov.classList.add('on', 'fl'); ov.onclick = () => ov.classList.remove('on'); clearTimeout(ovT); ovT = setTimeout(() => ov.classList.remove('on'), 25000);
+  chime(end ? 3 : 2); if (end && BS.blink) BS.blink().catch(() => {}); }
 
 /* ---------- notifications (même app fermée) ---------- */
-const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'Plus que quelques chansons. C’est le moment de commencer à terminer.', five: 'Dernière chanson.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous arrive bientôt. Prépare-toi.', ev: 'Ton rendez-vous commence dans une chanson.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Dans une chanson, ton créneau de préparation commence.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', ferie: 'Demain, tu ne travailles pas. Boucle aujourd’hui ce qui doit l’être.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
+const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'C’est le moment de commencer à terminer.', five: 'C’est presque fini.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous arrive bientôt. Prépare-toi.', ev: 'Ton rendez-vous commence tout de suite.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Ton créneau de préparation commence tout de suite.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', ferie: 'Demain, tu ne travailles pas. Boucle aujourd’hui ce qui doit l’être.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
 function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
@@ -428,7 +425,7 @@ function moment(){
   if (T && T.kind !== 'wait') { const el = elapsed(T), dur = T.dur * MIN, begin = N - el, end = begin + dur, left = end - N;
     if (T.ev) return {kind: 'rdv', bg: PAL.rdv[0], fg: PAL.rdv[1], big: shortT(T) + '.', sub: 'Rendez-vous en cours.', from: begin, to: end, goal: 'fin'};
     const m = dur >= 25 * MIN ? MARGE * MIN : Math.max(2 * MIN, dur / 3), run = !!T.runAt || T.plan;
-    const sub = !run ? 'En pause.' : left > m ? `Encore ${songsLeft(left - m)} tranquille, puis tu termines.` : left > 0 ? 'C’est le moment de terminer.' : 'Le temps prévu est passé. Termine quand tu peux.';
+    const sub = !run ? 'En pause.' : left > m ? 'Tranquille, tu as encore le temps.' : left > 0 ? 'C’est le moment de terminer.' : 'Le temps prévu est passé. Termine quand tu peux.';
     return {kind: 'tache', bg: PAL.tache[0], fg: PAL.tache[1], big: shortT(T) + '.', sub, from: begin, to: end, goal: left >= 0 ? 'tu finis' : 'prévu jusqu’à', paused: !run,
       btn: T.plan ? {label: 'Fait', act: 'pdone', t: T.tid} : {label: 'J’ai fini', act: 'finish'}, more: T.plan ? [] : [[run ? 'Pause' : 'Reprendre', run ? 'pause' : 'resume'], ['Plus tard', 'later']], id: T.key}; }
   if (douxOn()) { const hot = todo().filter(t => t.status === 'todo' && qOf(t) === 0 && !skip.includes(t.id))[0] || null;
@@ -518,19 +515,7 @@ function weekHtml(){ const n = new Date(), base = new Date(n); base.setHours(12,
   const weRow = wkn.length ? `<div class="wkd wke">${wkn.map(tile).join('')}</div>` : '';
   return `<section class="card wk"><h2><span class="tag"></span>${we ? 'Ce week-end' : 'Cette semaine'}</h2>${we ? weRow + '<p class="wkl">La semaine prochaine</p>' : ''}<div class="wkd">${days.map(tile).join('')}</div>${we ? '' : weRow}${ferieHtml()}</section>`; }
 function screenHtml(){ return `<section class="scr mom" id="scr"><div class="top"><span class="logo"><i></i>Boussole</span><span class="tbtn">${ecbHtml()}${muteHtml()}${impHtml()}</span></div><div class="k" id="skind"></div><p class="sbig" id="sbig"></p><p class="ssub" id="ssub"></p><p class="slive" id="slive"></p><div class="objs" id="sobj"></div><div id="spath"></div><div id="sbtn"></div><div class="dov" id="dov"></div>${impSheet()}</section>`; }
-function songHtml(M){ const N = Date.now(); let from = M.from, to = M.to;
-  if (M.kind === 'depart' && !M.gone) { const c = M.R.steps[M.ci]; from = c.s; to = c.e; }
-  if (!to || M.gone) return '';
-  if (from > N) from = N;
-  const rem = to - N, real = M.kind === 'depart' && mus && mus.playing && mus.dur > 0;
-  let prog, rest, title = '', who = '';
-  if (real) { const cr = Math.max(0, mus.dur - mus.pos); prog = Math.min(1, mus.pos / mus.dur); rest = Math.max(0, Math.round((rem - cr) / SONG_R)); title = mus.title || 'Ta musique'; who = mus.artist || ''; }
-  else { const el = N - from, k = Math.floor(el / SONG), n = Math.max(1, Math.round((to - from) / SONG)); prog = Math.min(1, (el - k * SONG) / SONG); rest = Math.max(0, n - 1 - k); }
-  const end = M.kind === 'depart' ? 'Cette étape est finie. Passe à la suite.' : M.kind === 'tache' ? 'Le temps prévu est passé.' : 'C’est maintenant.';
-  const txt = rem <= 0 ? end : rest === 0 ? (M.kind === 'depart' ? 'Dernière chanson pour cette étape.' : 'Dernière chanson.') : rest > 10 ? 'Encore beaucoup de chansons après celle-ci.' : rest === 1 ? 'Encore une chanson après celle-ci.' : `Encore ${nbW(rest)} chansons après celle-ci.`;
-  const q = rem <= 0 ? '' : `<div class="sq">${'<i></i>'.repeat(Math.min(rest, 10))}</div>`;
-  const ask = M.kind === 'depart' && BS.native && sig && sig.v >= 6 && mus && !mus.access && !settings.musNo ? '<button class="more" data-act="musacc">Suivre ma musique quand j’en écoute</button>' : '';
-  return `<div class="songs"><div class="sc">${real ? `<b>${esc(title)}</b>${who ? `<small>${esc(who)}</small>` : ''}` : '<b>Cette chanson</b>'}<div class="pb"><i style="width:${(rem <= 0 ? 1 : prog) * 100}%"></i></div></div><p class="st">${txt}</p>${q}${ask}</div>`; }
+function songHtml(M){ return ''; }
 function pathHtml(M){ const N = Date.now();
   if (!M.to) return `<div class="path"><div class="tr"></div><div class="tg"><small>il est</small><strong>${hm(N)}</strong></div></div>`;
   const T = Math.max(1, M.to - M.from), p = Math.min(1, Math.max(0, (N - M.from) / T)); let segs, labs = '';
@@ -548,10 +533,9 @@ function btnHtml(M){ let h = '';
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
 function drawScreen(M){ const s = $('#scr'); if (!s) return;
   // La tuile entière est le bouton : un toucher n'importe où lance la tâche proposée (pas de « Commencer » ni « Pas maintenant »).
-  const tap = M.pick && !M.btn; if (tap) { const gen = /^(Un moment pour toi|Rien de prévu|En entreprise|À l’école)/.test(M.big); M = {...M, big: shortT(M.pick) + '.', sub: gen || /Une tâche t’attend/.test(M.sub) ? 'Le temps de ' + songsLeft((M.pick.est || 15) * MIN) + '.' : M.sub}; s.dataset.act = 'start'; s.dataset.id = M.pick.id; } else if (s.dataset.act) { delete s.dataset.act; delete s.dataset.id; } const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
+  const tap = M.pick && !M.btn; if (tap) { const gen = /^(Un moment pour toi|Rien de prévu|En entreprise|À l’école)/.test(M.big); M = {...M, big: shortT(M.pick) + '.', sub: gen || /Une tâche t’attend/.test(M.sub) ? 'Quand tu veux.' : M.sub}; s.dataset.act = 'start'; s.dataset.id = M.pick.id; } else if (s.dataset.act) { delete s.dataset.act; delete s.dataset.id; } const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
   setTxt('#skind', tap ? '<span class="ring"></span>Touche quand tu y vas' : M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment', 1); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
   const ob = $('#sobj'), k = M.objs ? M.objs.join('|') : ''; if (ob.dataset.k !== k) { ob.innerHTML = M.objs ? objsHtml({objs: M.objs}) : ''; ob.dataset.k = k; }
-  if (M.kind === 'depart' && BS.music && Date.now() - musAt > 3000) { musAt = Date.now(); BS.music().then(r => { mus = r; }); }
   setTxt('#spath', songHtml(M), 1);
   const b = $('#sbtn'), bh = btnHtml(M); if (b.dataset.k !== bh) { b.innerHTML = bh; b.dataset.k = bh; } }
 function renderNow(){ return screenHtml(); }
@@ -603,7 +587,7 @@ function settingsHtml(){
   ${PRIMOK() ? `<p class="lbl" style="margin:10px 0 4px">Mon adresse (départ des trajets)</p><div class="field"><input id="home" value="${esc(settings.home || '')}" placeholder="ex. 10 rue de la Paix, 75002 Paris" autocomplete="off"></div><button class="btn ghost" data-act="triptest">Tester le trajet</button>${tripTest ? `<p class="mut" style="font-size:13px;margin:4px 0 8px">${esc(tripTest)}</p>` : ''}` : ''}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
-  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].map((n, i) => `<button class="chip${(settings.sigStyle || 1) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
+  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].concat(sig.v >= 7 ? ['Phare en couleur'] : []).map((n, i) => `<button class="chip${(settings.sigStyle || (sig.v >= 7 ? 6 : 1)) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
   ${stLine(lastBackup ? true : null, lastBackup ? `Sauvegardé il y a ${fmtD(Math.max(1, (Date.now() - lastBackup) / 60000))} : historique et à venir` : 'Sauvegarde : sur le téléphone uniquement')}${restored ? stLine(true, 'Tes données ont été récupérées depuis la sauvegarde.') : ''}</div>
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
@@ -662,7 +646,6 @@ document.addEventListener('click', e => {
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
   if (act === 'ecoute') { ecOpen(); return; }
-  if (act === 'musacc') { BS.musicSetting && BS.musicSetting(); return; }
   if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
   if (act === 'triptest') { const N = Date.now(), x = (evs || []).filter(e => e.loc && !e.allDay && +e.e > N).sort((a, b) => a.s - b.s)[0];
     if (!x) { tripTest = 'Aucun rendez-vous à venir avec une adresse dans ton agenda.'; render(); return; }
