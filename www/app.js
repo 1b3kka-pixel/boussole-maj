@@ -636,9 +636,9 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
-  // Glisser la première tuile de droite à gauche révèle la semaine (sa place sous la tuile est supprimée).
-  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : 0; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane">${renderNow()}</div><div class="pane pw">${weekHtml()}</div><div class="pane pr" id="prt">${rtnHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
-  { const d = $('#duo'); if (dx) d.scrollLeft = dx; duoDots(); }
+  // Tuile du moment au milieu : glisser vers la droite = la routine (anneau du jour), vers la gauche = la semaine.
+  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : null; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane pr" id="prt">${rtnHtml()}</div><div class="pane">${renderNow()}</div><div class="pane pw">${weekHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
+  { const d = $('#duo'); d.scrollLeft = dx != null ? dx : d.clientWidth + 28; duoDots(); }
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
