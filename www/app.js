@@ -314,6 +314,7 @@ function drawRiver(){
 let lastDay = today();
 function tick(){
   if (today() !== lastDay) { lastDay = today(); render(); return; }
+  { const mi = Math.floor(Date.now() / 60e3); if (mi !== rtnMin) { rtnMin = mi; const pr = $('#prt'); if (pr) pr.innerHTML = rtnHtml(); } }
   const M = moment(); drawScreen(M);
   if (M.kind === 'depart') { depSignal(M.R); return; }
   const T = target();
@@ -539,7 +540,44 @@ function drawScreen(M){ const s = $('#scr'); if (!s) return;
   setTxt('#spath', songHtml(M), 1);
   const b = $('#sbtn'), bh = btnHtml(M); if (b.dataset.k !== bh) { b.innerHTML = bh; b.dataset.k = bh; } }
 function renderNow(){ return screenHtml(); }
-function duoDots(){ const d = $('#duo'), o = $('#duod'); if (!d || !o) return; const i = d.scrollLeft > d.clientWidth / 2 ? 1 : 0; [...o.children].forEach((x, k) => x.classList.toggle('on', k === i)); }
+/* ---------- l'anneau du jour : la routine (3e tuile en glissant), aux couleurs du ciel, sans heures ---------- */
+function rtnItems(){ const d = new Date(), out = []; for (const r of routs(d)) { if (rState(r.id) === 'skip') continue; const [h, m] = r.at.split(':').map(Number), at = h * 60 + (m || 0);
+  if (r.avant) out.push({m: at - (r.am || 15), n: r.avant, g: rtnG(at - (r.am || 15))}); out.push({m: at, n: r.title === 'Courses' ? 'Les courses' : r.title, g: rtnG(at)}); }
+  return out.sort((a, b) => a.m - b.m); }
+const rtnG = m => m < 660 ? 'Le matin' : m < 1020 ? 'La journée' : m < 1200 ? 'Fin de journée' : 'Le soir';
+const NI = {};
+function nightImg(W, H){ const k = W + 'x' + H; if (NI[k]) return NI[k]; const S = 2, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S; const x = cv.getContext('2d'); x.scale(S, S);
+  let seed = 7; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  x.save(); x.translate(W * .5, H * .42); x.rotate(-.55); const g = x.createLinearGradient(0, -H * .18, 0, H * .18); g.addColorStop(0, 'rgba(200,210,255,0)'); g.addColorStop(.5, 'rgba(200,210,255,.07)'); g.addColorStop(1, 'rgba(200,210,255,0)'); x.fillStyle = g; x.fillRect(-W, -H * .18, W * 2, H * .36);
+  for (let i = 0; i < 520; i++) { const u = (R() - .5) * W * 2, v = (R() + R() + R() - 1.5) * H * .12; x.fillStyle = `rgba(225,230,255,${(.08 + R() * .25).toFixed(2)})`; x.fillRect(u, v, .6, .6); } x.restore();
+  for (let i = 0; i < 300; i++) { const px = R() * W, py = R() * H * .92, m = Math.pow(R(), 3.2), r = .25 + m * 1.15, a = .25 + m * .75, t = R(), col = t < .2 ? '255,226,200' : t < .45 ? '205,218,255' : '255,255,255';
+    x.globalAlpha = a; x.fillStyle = `rgb(${col})`; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+    if (m > .72) { const gg = x.createRadialGradient(px, py, 0, px, py, r * 5); gg.addColorStop(0, `rgba(${col},.22)`); gg.addColorStop(1, `rgba(${col},0)`); x.fillStyle = gg; x.beginPath(); x.arc(px, py, r * 5, 0, 7); x.fill(); } }
+  x.globalAlpha = 1; const mr = 17, mx = W * .82, my = H * .12;
+  const halo = x.createRadialGradient(mx, my, mr * .8, mx, my, mr * 5); halo.addColorStop(0, 'rgba(240,236,220,.22)'); halo.addColorStop(1, 'rgba(240,236,220,0)'); x.fillStyle = halo; x.beginPath(); x.arc(mx, my, mr * 5, 0, 7); x.fill();
+  x.save(); x.beginPath(); x.arc(mx, my, mr, 0, 7); x.clip();
+  const body = x.createRadialGradient(mx - mr * .35, my - mr * .35, mr * .1, mx, my, mr * 1.05); body.addColorStop(0, '#f6f3ea'); body.addColorStop(.7, '#ddd8c9'); body.addColorStop(1, '#b9b3a3'); x.fillStyle = body; x.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  for (let i = 0; i < 14; i++) { const a = R() * 7, d = Math.sqrt(R()) * mr * .8, cr = mr * (.08 + R() * .28); x.fillStyle = `rgba(120,118,110,${(.12 + R() * .2).toFixed(2)})`; x.beginPath(); x.arc(mx + Math.cos(a) * d, my + Math.sin(a) * d, cr, 0, 7); x.fill(); }
+  x.filter = 'blur(2px)'; x.fillStyle = 'rgba(44,46,84,.88)'; x.beginPath(); x.ellipse(mx - mr * 1.05, my, mr * .95, mr * 1.2, 0, 0, 7); x.fill(); x.filter = 'none'; x.restore();
+  try { return NI[k] = cv.toDataURL(); } catch (e) { return ''; } }
+const bump = (h, a, b, c, d) => h <= a || h >= d ? 0 : h < b ? (h - a) / (b - a) : h <= c ? 1 : (d - h) / (d - c);
+function skyDeco(h){ const night = Math.max(bump(h, 18.5, 21, 24.1, 25), bump(h + 24, 18.5, 21, 29.5, 31.5)), dawn = bump(h, 5.5, 6.8, 7.6, 9), sunO = bump(h, 6.3, 8, 17, 18.8), day = bump(h, 10, 12, 15, 16.5), dusk = bump(h, 16.5, 18, 19, 20.5);
+  const p = Math.min(1, Math.max(0, (h - 6.5) / 12)), sx = 12 + p * 76, sy = 72 - Math.sin(p * Math.PI) * 58;
+  const tw = [...Array(10)].map((_, i) => { const r = k => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); }; return `<i class="star" style="left:${(r(1) * 96 + 2).toFixed(1)}%;top:${(r(2) * 70 + 2).toFixed(1)}%;animation-delay:${(r(3) * 3).toFixed(2)}s"></i>`; }).join('');
+  return `<div class="deco">${night > 0 ? `<div class="L" style="opacity:${night.toFixed(2)}"><img class="nimg" alt="" src="${nightImg(300, 560)}">${tw}<i class="shoot"></i></div>` : ''}${dawn > 0 ? `<div class="L" style="opacity:${dawn.toFixed(2)}"><div class="mist"></div></div>` : ''}${sunO > 0 ? `<div class="L" style="opacity:${sunO.toFixed(2)}"><i class="sun" style="left:${sx.toFixed(1)}%;top:${sy.toFixed(1)}%"></i></div>` : ''}${day > 0 ? `<div class="L" style="opacity:${(day * .9).toFixed(2)}"><i class="cloud" style="width:70px;left:14%;top:12%"></i><i class="cloud" style="width:52px;left:58%;top:26%;animation-duration:55s"></i></div>` : ''}${dusk > 0 ? `<div class="L" style="opacity:${dusk.toFixed(2)}"><div class="hz"></div></div>` : ''}</div>`; }
+function rtnHtml(){ const n = new Date(), m = n.getHours() * 60 + n.getMinutes(), h = m / 60, it = rtnItems(), D0 = 360, D1 = 1440, ang = v => -Math.PI / 2 + (Math.min(D1, Math.max(D0, v)) - D0) / (D1 - D0) * Math.PI * 2;
+  let cur = -1; it.forEach((x, i) => { if (x.m <= m) cur = i; }); const nx = it.find(x => x.m > m), live = cur >= 0 && m - it[cur].m < 45 && (!it[cur + 1] || it[cur + 1].m > m);
+  const cx = 125, cy = 125, rr = 104, ae = ang(m); let sv = `<svg viewBox="0 0 250 250" aria-hidden="true"><circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3"/>`;
+  if (m > D0) sv += `<path d="M ${cx} ${cy - rr} A ${rr} ${rr} 0 ${ae + Math.PI / 2 > Math.PI ? 1 : 0} 1 ${(cx + rr * Math.cos(ae)).toFixed(1)} ${(cy + rr * Math.sin(ae)).toFixed(1)}" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"/>`;
+  it.forEach((x, i) => { const a = ang(x.m), X = (cx + rr * Math.cos(a)).toFixed(1), Y = (cy + rr * Math.sin(a)).toFixed(1);
+    sv += i === cur && live ? `<circle cx="${X}" cy="${Y}" r="10" fill="var(--acc)"><animate attributeName="r" values="10;13;10" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${X}" cy="${Y}" r="10" fill="none" stroke="var(--acc)" stroke-width="2"><animate attributeName="r" values="10;28" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0" dur="1.6s" repeatCount="indefinite"/></circle>`
+      : `<circle cx="${X}" cy="${Y}" r="6.5" fill="${x.m <= m ? 'rgba(255,255,255,.55)' : 'var(--m1)'}" stroke="rgba(255,255,255,.65)" stroke-width="2"/>`; });
+  sv += '</svg>';
+  const lab = live ? it[cur].g : 'Pour l’instant', big = live ? it[cur].n + '.' : 'Rien dans ta routine.';
+  const sub = live ? (nx ? 'Ensuite : ' + nx.n.toLowerCase() + '.' : 'Et la journée est finie.') : nx ? `Ensuite : ${nx.n.toLowerCase()}, ${inSongs((nx.m - m) * MIN)}.` : 'Bonne nuit.';
+  return `<section class="card rtn">${skyDeco(h)}<div class="k">Ta routine</div><div class="ring">${sv}<div class="c"><small>${esc(lab)}</small><b>${esc(big)}</b></div></div><p class="nx">${esc(sub)}</p></section>`; }
+let rtnMin = -1;
+function duoDots(){ const d = $('#duo'), o = $('#duod'); if (!d || !o) return; const i = Math.round(d.scrollLeft / (d.clientWidth + 28)); [...o.children].forEach((x, k) => x.classList.toggle('on', k === i)); }
 document.addEventListener('scroll', e => { if (e.target && e.target.id === 'duo') duoDots(); }, {capture: true, passive: true});
 function chipsHtml(o){
   return '' +
@@ -599,7 +637,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
   // Glisser la première tuile de droite à gauche révèle la semaine (sa place sous la tuile est supprimée).
-  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : 0; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane">${renderNow()}</div><div class="pane pw">${weekHtml()}</div></div><div class="duod" id="duod"><i></i><i></i></div>`;
+  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : 0; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane">${renderNow()}</div><div class="pane pw">${weekHtml()}</div><div class="pane pr" id="prt">${rtnHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
   { const d = $('#duo'); if (dx) d.scrollLeft = dx; duoDots(); }
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
