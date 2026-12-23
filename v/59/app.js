@@ -49,7 +49,7 @@ function muteHtml(){ const on = muteOn(), u = on && settings.mute.until;
   return `<button class="muteb${on ? ' on' : ''}" data-act="mute" aria-label="${on ? 'Réactiver les notifications' : 'Mode silencieux'}"><svg viewBox="0 0 24 24" width="18" height="18">${BELL}${on ? '<path d="M5 5l14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg></button>${on ? `<span class="mutet">${u === -1 ? 'Silence' : 'Silence jusqu’à ' + hmw(u)}</span>` : ''}
   <div class="mfan${muteOpen ? ' on' : ''}" data-act="muteclose"><div class="mbox"><div class="mh">Silence : aucune notification, ni son, ni lumière.</div>${[['60', '1 heure'], ['180', '3 heures'], ['-1', 'Jusqu’à ce que je réactive']].map(([m, l]) => `<div class="rs" data-act="muteset" data-m="${m}">${l}${m === '-1' ? '<small>touche la cloche pour réactiver</small>' : ''}</div>`).join('')}</div></div>`; }
 let sig = null, appV = '';
-function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (r && r.v >= 7 && !settings.sig6) { settings = {...settings, sigStyle: 6, sig6: true}; saveSettings(); } if (r && r.v >= 3 && BS.setSigStyle) BS.setSigStyle(settings.sigStyle || (r.v >= 7 ? 6 : 1)); if (k !== JSON.stringify(sig)) { sig = r; render(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
+function sigRefresh(){ if (!BS.sigInfo) return; BS.sigInfo().then(r => { const k = JSON.stringify(r); if (r && r.v >= 7 && !settings.sig6) { settings = {...settings, sigStyle: 6, sig6: true}; saveSettings(); } if (r && r.v >= 3 && BS.setSigStyle) BS.setSigStyle(settings.sigStyle || (r.v >= 7 ? 6 : 1)); if (r && r.v >= 8 && BS.sleepInfo) BS.sleepInfo().then(z => { if (JSON.stringify(z) !== JSON.stringify(sleepI)) { sleepI = z; render(); } }); if (k !== JSON.stringify(sig)) { sig = r; render(); sleepSync(); } }).catch(() => {}); if (BS.appVersion && !appV) BS.appVersion().then(v => { appV = v; }); }
 setTimeout(sigRefresh, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sigRefresh, 800); });
 function saveSettings(){ LS.set('bs_settings', settings); backup(); render(); }
 const newId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -210,7 +210,7 @@ function depSignal(r){ if (muteOn()) return; const N = Date.now(), sig = prepSig
 /* ---------- notifications (même app fermée) ---------- */
 const MSG = {start: 'C’est le moment de passer à la suite.', marge: 'C’est le moment de commencer à terminer.', five: 'C’est presque fini.', end: 'Le temps prévu est écoulé.', ev15: 'Ton prochain rendez-vous arrive bientôt. Prépare-toi.', ev: 'Ton rendez-vous commence tout de suite.', rout15: 'C’est le moment de préparer ta liste et tes sacs.', rout: 'C’est l’heure de ta routine du soir.', fond5: 'Ton créneau de préparation commence tout de suite.', fond: 'C’est l’heure de ton créneau de préparation.', avant: 'C’est le moment de préparer la suite.', ferie: 'Demain, tu ne travailles pas. Boucle aujourd’hui ce qui doit l’être.', send: 'C’est l’heure d’envoyer ton message. Touche ici : il s’ouvre prêt dans WhatsApp.'};
 let notifTimer = null;
-function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => {
+function syncNotifs(){ clearTimeout(notifTimer); notifTimer = setTimeout(() => { try { sleepSync(); } catch (e) {}
   const N = Date.now(), H = N + 48 * 3600e3, list = [];
   const add = (at, body, ch, wa) => { if (at > N + 3000 && at < H + 6 * 864e5 * (wa ? 1 : 0)) list.push({at: Math.round(at), body, ch, ...(wa ? {wa} : {})}); };
   const prepIds = new Set();
@@ -314,6 +314,7 @@ function drawRiver(){
 let lastDay = today();
 function tick(){
   if (today() !== lastDay) { lastDay = today(); render(); return; }
+  { const mi = Math.floor(Date.now() / 60e3); if (mi !== rtnMin) { rtnMin = mi; const pr = $('#prt'); if (pr) pr.innerHTML = rtnHtml(); } }
   const M = moment(); drawScreen(M);
   if (M.kind === 'depart') { depSignal(M.R); return; }
   const T = target();
@@ -539,7 +540,65 @@ function drawScreen(M){ const s = $('#scr'); if (!s) return;
   setTxt('#spath', songHtml(M), 1);
   const b = $('#sbtn'), bh = btnHtml(M); if (b.dataset.k !== bh) { b.innerHTML = bh; b.dataset.k = bh; } }
 function renderNow(){ return screenHtml(); }
-function duoDots(){ const d = $('#duo'), o = $('#duod'); if (!d || !o) return; const i = d.scrollLeft > d.clientWidth / 2 ? 1 : 0; [...o.children].forEach((x, k) => x.classList.toggle('on', k === i)); }
+/* ---------- la route : voir arriver de loin les 7 prochains jours (choix du 24/12) ---------- */
+function routeItems(){ const n = new Date(), d0 = new Date(n); d0.setHours(0, 0, 0, 0); const out = [], seen = new Set();
+  const dist = t => Math.round((new Date(t).setHours(0, 0, 0, 0) - +d0) / 864e5);
+  for (const x of (evs || [])) { if (hidEv(x) || x.rid || +x.e < +n) continue; const k = dist(+x.s); if (k < 1 || k > 7) continue; const key = (x.title || '') + k; if (seen.has(key)) continue; seen.add(key);
+    const p = prepOf(x), w = p && p.social ? 3 : p && p.sortie ? 2 : 1; out.push({n: shortT(x), d: k, w, at: +x.s, day: +new Date(+x.s).setHours(12, 0, 0, 0)}); }
+  for (let k = 1; k <= 7; k++) { const d = new Date(+d0 + k * 864e5 + 12 * 3600e3); const f = ferie(d); if (f && d.getDay() % 6) out.push({n: offOf(d) ? 'Jour off' : f, d: k, w: 1, at: +d, day: +d, off: 1}); }
+  return out.sort((a, b) => a.d - b.d || a.at - b.at).slice(0, 5); }
+function routeHtml(){ const L = routeItems(), when = d => d <= 0 ? 'aujourd’hui' : d === 1 ? 'demain' : d === 2 ? 'après-demain' : d <= 4 ? 'dans quelques jours' : 'plus tard dans la semaine';
+  const yOf = d => 150 + 430 * Math.pow(1 - Math.min(d, 7.2) / 7.5, 2.2), cnt = {};
+  let h = `<svg viewBox="0 0 270 580" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="rg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="rgba(255,255,255,.22)"/><stop offset="1" stop-color="rgba(255,255,255,.02)"/></linearGradient></defs><path d="M 78 580 L 129 150 L 141 150 L 192 580 Z" fill="url(#rg)"/><path d="M 135 580 L 135 150" stroke="rgba(255,255,255,.25)" stroke-width="2" stroke-dasharray="10 12"/><line x1="0" y1="150" x2="270" y2="150" stroke="rgba(255,255,255,.12)"/></svg><span class="rme">toi</span>`;
+  L.forEach((e, i) => { const same = cnt[e.d] = (cnt[e.d] || 0) + 1, y = yOf(e.d) - (same - 1) * 46, sc = Math.max(.35, 1 - e.d / 8), side = i % 2 ? 1 : -1, x = 135 + side * (16 + (y - 150) / 430 * 52), blur = e.d > 3 ? (e.d - 3) * .5 : 0, sz = Math.round(8 + 12 * sc * e.w / 2);
+    h += `<div class="lm${e.off ? ' off' : ''}" data-act="dayfocus" data-d="${e.day}" role="button" style="left:${(x / 270 * 100).toFixed(1)}%;top:${(y / 580 * 100).toFixed(1)}%;opacity:${Math.max(.4, 1 - e.d / 9).toFixed(2)};filter:blur(${blur.toFixed(1)}px);font-size:${(11 + 5 * sc).toFixed(1)}px;max-width:${side < 0 ? 84 : 110}px;transform:translate(${side < 0 ? '-100%' : '0'},-100%);text-align:${side < 0 ? 'right' : 'left'}"><i style="width:${sz}px;height:${sz}px;margin:0 ${side < 0 ? '0 4px auto' : 'auto 4px 0'};box-shadow:0 0 ${Math.round(14 * sc)}px ${Math.round(4 * sc)}px rgba(255,236,190,.7)"></i><b>${esc(e.n)}</b><small>${when(e.d)}</small></div>`; });
+  return `<section class="card wk route"><div class="k">Ce qui arrive</div>${L.length ? '' : '<p class="rnone">Rien de prévu dans les sept prochains jours.</p>'}<div class="road">${h}</div></section>`; }
+/* ---------- réveil des jours off : quand tu poses ton téléphone + 8 h (choix du 24/12) ---------- */
+let sleepI = null;
+function sleepSync(){ if (!BS.native || !BS.sleepPlan || !sig || sig.v < 8) return; const n = new Date(), base = new Date(n); if (n.getHours() < 5) base.setDate(base.getDate() - 1); base.setHours(12, 0, 0, 0);
+  const tm = new Date(+base + 864e5), free = weekMode(tm) === 'x' && settings.sleep !== false;
+  if (!free) { BS.sleepPlan({on: false}); return; }
+  const from = new Date(base); from.setHours(20, 0, 0, 0); const to = new Date(tm); to.setHours(5, 0, 0, 0); let latest = new Date(tm); latest.setHours(11, 30, 0, 0); latest = +latest;
+  for (const x of (evs || [])) { if (x.allDay || hidEv(x) || new Date(+x.s).toDateString() !== tm.toDateString()) continue; const r = prepFor(x), st = r ? r.start : +x.s - 60 * MIN; if (st < latest) latest = st; }
+  BS.sleepPlan({on: true, from: +from, to: +to, hours: 8, latest}); }
+/* ---------- l'anneau du jour : la routine (3e tuile en glissant), aux couleurs du ciel, sans heures ---------- */
+function rtnItems(){ const d = new Date(), out = []; for (const r of routs(d)) { if (rState(r.id) === 'skip') continue; const [h, m] = r.at.split(':').map(Number), at = h * 60 + (m || 0);
+  if (r.avant) out.push({m: at - (r.am || 15), n: r.avant, g: rtnG(at - (r.am || 15))}); out.push({m: at, n: r.title === 'Courses' ? 'Les courses' : r.title, g: rtnG(at)}); }
+  return out.sort((a, b) => a.m - b.m); }
+const rtnG = m => m < 660 ? 'Le matin' : m < 1020 ? 'La journée' : m < 1200 ? 'Fin de journée' : 'Le soir';
+const NI = {};
+function nightImg(W, H){ const k = W + 'x' + H; if (NI[k]) return NI[k]; const S = 2, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S; const x = cv.getContext('2d'); x.scale(S, S);
+  let seed = 7; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  x.save(); x.translate(W * .5, H * .42); x.rotate(-.55); const g = x.createLinearGradient(0, -H * .18, 0, H * .18); g.addColorStop(0, 'rgba(200,210,255,0)'); g.addColorStop(.5, 'rgba(200,210,255,.07)'); g.addColorStop(1, 'rgba(200,210,255,0)'); x.fillStyle = g; x.fillRect(-W, -H * .18, W * 2, H * .36);
+  for (let i = 0; i < 520; i++) { const u = (R() - .5) * W * 2, v = (R() + R() + R() - 1.5) * H * .12; x.fillStyle = `rgba(225,230,255,${(.08 + R() * .25).toFixed(2)})`; x.fillRect(u, v, .6, .6); } x.restore();
+  for (let i = 0; i < 300; i++) { const px = R() * W, py = R() * H * .92, m = Math.pow(R(), 3.2), r = .25 + m * 1.15, a = .25 + m * .75, t = R(), col = t < .2 ? '255,226,200' : t < .45 ? '205,218,255' : '255,255,255';
+    x.globalAlpha = a; x.fillStyle = `rgb(${col})`; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+    if (m > .72) { const gg = x.createRadialGradient(px, py, 0, px, py, r * 5); gg.addColorStop(0, `rgba(${col},.22)`); gg.addColorStop(1, `rgba(${col},0)`); x.fillStyle = gg; x.beginPath(); x.arc(px, py, r * 5, 0, 7); x.fill(); } }
+  x.globalAlpha = 1; const mr = 17, mx = W * .82, my = H * .12;
+  const halo = x.createRadialGradient(mx, my, mr * .8, mx, my, mr * 5); halo.addColorStop(0, 'rgba(240,236,220,.22)'); halo.addColorStop(1, 'rgba(240,236,220,0)'); x.fillStyle = halo; x.beginPath(); x.arc(mx, my, mr * 5, 0, 7); x.fill();
+  x.save(); x.beginPath(); x.arc(mx, my, mr, 0, 7); x.clip();
+  const body = x.createRadialGradient(mx - mr * .35, my - mr * .35, mr * .1, mx, my, mr * 1.05); body.addColorStop(0, '#f6f3ea'); body.addColorStop(.7, '#ddd8c9'); body.addColorStop(1, '#b9b3a3'); x.fillStyle = body; x.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+  for (let i = 0; i < 14; i++) { const a = R() * 7, d = Math.sqrt(R()) * mr * .8, cr = mr * (.08 + R() * .28); x.fillStyle = `rgba(120,118,110,${(.12 + R() * .2).toFixed(2)})`; x.beginPath(); x.arc(mx + Math.cos(a) * d, my + Math.sin(a) * d, cr, 0, 7); x.fill(); }
+  x.filter = 'blur(2px)'; x.fillStyle = 'rgba(44,46,84,.88)'; x.beginPath(); x.ellipse(mx - mr * 1.05, my, mr * .95, mr * 1.2, 0, 0, 7); x.fill(); x.filter = 'none'; x.restore();
+  try { return NI[k] = cv.toDataURL(); } catch (e) { return ''; } }
+const bump = (h, a, b, c, d) => h <= a || h >= d ? 0 : h < b ? (h - a) / (b - a) : h <= c ? 1 : (d - h) / (d - c);
+function skyDeco(h){ const night = Math.max(bump(h, 18.5, 21, 24.1, 25), bump(h + 24, 18.5, 21, 29.5, 31.5)), dawn = bump(h, 5.5, 6.8, 7.6, 9), sunO = bump(h, 6.3, 8, 17, 18.8), day = bump(h, 10, 12, 15, 16.5), dusk = bump(h, 16.5, 18, 19, 20.5);
+  const p = Math.min(1, Math.max(0, (h - 6.5) / 12)), sx = 12 + p * 76, sy = 72 - Math.sin(p * Math.PI) * 58;
+  const tw = [...Array(10)].map((_, i) => { const r = k => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); }; return `<i class="star" style="left:${(r(1) * 96 + 2).toFixed(1)}%;top:${(r(2) * 70 + 2).toFixed(1)}%;animation-delay:${(r(3) * 3).toFixed(2)}s"></i>`; }).join('');
+  return `<div class="deco">${night > 0 ? `<div class="L" style="opacity:${night.toFixed(2)}"><img class="nimg" alt="" src="${nightImg(300, 560)}">${tw}<i class="shoot"></i></div>` : ''}${dawn > 0 ? `<div class="L" style="opacity:${dawn.toFixed(2)}"><div class="mist"></div></div>` : ''}${sunO > 0 ? `<div class="L" style="opacity:${sunO.toFixed(2)}"><i class="sun" style="left:${sx.toFixed(1)}%;top:${sy.toFixed(1)}%"></i></div>` : ''}${day > 0 ? `<div class="L" style="opacity:${(day * .9).toFixed(2)}"><i class="cloud" style="width:70px;left:14%;top:12%"></i><i class="cloud" style="width:52px;left:58%;top:26%;animation-duration:55s"></i></div>` : ''}${dusk > 0 ? `<div class="L" style="opacity:${dusk.toFixed(2)}"><div class="hz"></div></div>` : ''}</div>`; }
+function rtnHtml(){ const n = new Date(), m = n.getHours() * 60 + n.getMinutes(), h = m / 60, it = rtnItems(), D0 = 360, D1 = 1440, ang = v => -Math.PI / 2 + (Math.min(D1, Math.max(D0, v)) - D0) / (D1 - D0) * Math.PI * 2;
+  let cur = -1; it.forEach((x, i) => { if (x.m <= m) cur = i; }); const nx = it.find(x => x.m > m), live = cur >= 0 && m - it[cur].m < 45 && (!it[cur + 1] || it[cur + 1].m > m);
+  const cx = 125, cy = 125, rr = 104, ae = ang(m); let sv = `<svg viewBox="0 0 250 250" aria-hidden="true"><circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3"/>`;
+  if (m > D0) sv += `<path d="M ${cx} ${cy - rr} A ${rr} ${rr} 0 ${ae + Math.PI / 2 > Math.PI ? 1 : 0} 1 ${(cx + rr * Math.cos(ae)).toFixed(1)} ${(cy + rr * Math.sin(ae)).toFixed(1)}" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"/>`;
+  it.forEach((x, i) => { const a = ang(x.m), X = (cx + rr * Math.cos(a)).toFixed(1), Y = (cy + rr * Math.sin(a)).toFixed(1);
+    sv += i === cur && live ? `<circle cx="${X}" cy="${Y}" r="10" fill="var(--acc)"><animate attributeName="r" values="10;13;10" dur="1.6s" repeatCount="indefinite"/></circle><circle cx="${X}" cy="${Y}" r="10" fill="none" stroke="var(--acc)" stroke-width="2"><animate attributeName="r" values="10;28" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0" dur="1.6s" repeatCount="indefinite"/></circle>`
+      : `<circle cx="${X}" cy="${Y}" r="6.5" fill="${x.m <= m ? 'rgba(255,255,255,.55)' : 'var(--m1)'}" stroke="rgba(255,255,255,.65)" stroke-width="2"/>`; });
+  sv += '</svg>';
+  const lab = live ? it[cur].g : 'Pour l’instant', big = live ? it[cur].n + '.' : 'Rien dans ta routine.';
+  const sub = live ? (nx ? 'Ensuite : ' + nx.n.toLowerCase() + '.' : 'Et la journée est finie.') : nx ? `Ensuite : ${nx.n.toLowerCase()}, ${inSongs((nx.m - m) * MIN)}.` : 'Bonne nuit.';
+  return `<section class="card rtn">${skyDeco(h)}<div class="k">Ta routine</div><div class="ring">${sv}<div class="c"><small>${esc(lab)}</small><b>${esc(big)}</b></div></div><p class="nx">${esc(sub)}</p></section>`; }
+let rtnMin = -1;
+function duoDots(){ const d = $('#duo'), o = $('#duod'); if (!d || !o) return; const i = Math.round(d.scrollLeft / (d.clientWidth + 28)); [...o.children].forEach((x, k) => x.classList.toggle('on', k === i)); }
 document.addEventListener('scroll', e => { if (e.target && e.target.id === 'duo') duoDots(); }, {capture: true, passive: true});
 function chipsHtml(o){
   return '' +
@@ -587,7 +646,7 @@ function settingsHtml(){
   ${PRIMOK() ? `<p class="lbl" style="margin:10px 0 4px">Mon adresse (départ des trajets)</p><div class="field"><input id="home" value="${esc(settings.home || '')}" placeholder="ex. 10 rue de la Paix, 75002 Paris" autocomplete="off"></div><button class="btn ghost" data-act="triptest">Tester le trajet</button>${tripTest ? `<p class="mut" style="font-size:13px;margin:4px 0 8px">${esc(tripTest)}</p>` : ''}` : ''}
   ${stLine(settings.gmail ? (mailState === 'ok' ? true : false) : null, settings.gmail ? (mailState === 'ok' ? (mailErr ? 'Gmail relié, mais : ' + esc(mailErr) : 'Gmail relié (lecture seule) : « À savoir »') : mailState === 'need' ? 'Gmail : accès à confirmer' : 'Gmail : ' + esc(mailWhy || 'lecture impossible')) : 'Gmail pas relié')}
   ${stLine(settings.gtasks ? gtState === 'ok' : null, settings.gtasks ? (gtState === 'ok' ? 'Tâches Google reliées : ' + (gtN == null ? 'lecture en cours…' : gtN === 0 ? 'aucune tâche à faire trouvée' : gtN + ' tâche' + (gtN > 1 ? 's' : '') + ' lue' + (gtN > 1 ? 's' : '')) + (gtAt ? ' (à ' + hm(gtAt) + ')' : '') : 'Tâches Google : ' + esc(gtWhy || 'lecture impossible')) : 'Tâches Google pas reliées')}
-  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].concat(sig.v >= 7 ? ['Phare en couleur'] : []).map((n, i) => `<button class="chip${(settings.sigStyle || (sig.v >= 7 ? 6 : 1)) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
+  <p class="mut" style="font-size:12px;margin:2px 0 6px">Application ${esc(appV || '?')} · mise à jour n° ${window.BS_WEB_V || 1}</p>${sig && sig.v >= 2 && !sig.full ? '<p class="warn" style="font-size:13px;margin:4px 0">Android bloque l’écran lumineux.</p><button class="btn" data-act="sigset" data-w="full">Autoriser l’écran lumineux</button>' : ''}${sig && sig.v >= 2 && !sig.exact ? '<button class="btn" data-act="sigset" data-w="exact">Autoriser les signaux à l’heure exacte</button>' : ''}${sig && sig.v >= 2 && sig.full && !sig.overlay ? '<button class="btn ghost" data-act="sigset" data-w="overlay">Écran lumineux même quand tu utilises le téléphone</button>' : ''}${sig && sig.v >= 3 ? '<p style="font-size:13px;margin:10px 0 4px">Style du signal</p><div style="display:flex;flex-wrap:wrap;gap:6px">' + ['Couleur pleine','Phare','Chemin','Objets','Nuit douce'].concat(sig.v >= 7 ? ['Phare en couleur'] : []).map((n, i) => `<button class="chip${(settings.sigStyle || (sig.v >= 7 ? 6 : 1)) === i + 1 ? ' on' : ''}" data-act="sigstyle" data-s="${i + 1}">${n}</button>`).join('') + '</div>' : ''}${sig && sig.v >= 8 ? `<p style="font-size:13px;margin:12px 0 4px">Réveil des jours off</p><p class="mut" style="font-size:12.5px;margin:0 0 6px">${settings.sleep === false ? 'Désactivé.' : 'La veille d’un jour sans travail, le réveil sonne huit heures après le moment où tu poses ton téléphone (au plus tard avant ce qui est prévu le lendemain).'}${sleepI && sleepI.wakeAt > Date.now() ? ' Réveil prévu à ' + hmw(sleepI.wakeAt) + '.' : ''}</p>${sleepI && !sleepI.access && settings.sleep !== false ? '<button class="btn" data-act="sleepacc">Autoriser Boussole à voir quand tu poses ton téléphone</button>' : ''}<button class="btn ghost" data-act="sleeponoff">${settings.sleep === false ? 'Activer le réveil des jours off' : 'Désactiver le réveil des jours off'}</button>` : ''}${sig && sig.v < 2 ? '<p class="warn" style="font-size:13px;margin:4px 0">Installe la dernière version de l’application pour avoir le son et l’écran lumineux.</p>' : ''}
   ${stLine(lastBackup ? true : null, lastBackup ? `Sauvegardé il y a ${fmtD(Math.max(1, (Date.now() - lastBackup) / 60000))} : historique et à venir` : 'Sauvegarde : sur le téléphone uniquement')}${restored ? stLine(true, 'Tes données ont été récupérées depuis la sauvegarde.') : ''}</div>
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
@@ -598,9 +657,9 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
-  // Glisser la première tuile de droite à gauche révèle la semaine (sa place sous la tuile est supprimée).
-  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : 0; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane">${renderNow()}</div><div class="pane pw">${weekHtml()}</div></div><div class="duod" id="duod"><i></i><i></i></div>`;
-  { const d = $('#duo'); if (dx) d.scrollLeft = dx; duoDots(); }
+  // Tuile du moment au milieu : glisser vers la droite = la routine (anneau du jour), vers la gauche = la semaine.
+  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : null; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane pr" id="prt">${rtnHtml()}</div><div class="pane">${renderNow()}</div><div class="pane pw">${routeHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
+  { const d = $('#duo'); d.scrollLeft = dx != null ? dx : d.clientWidth + 28; duoDots(); }
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
@@ -646,6 +705,8 @@ document.addEventListener('click', e => {
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
   if (act === 'ecoute') { ecOpen(); return; }
+  if (act === 'sleepacc') { BS.sleepSetting && BS.sleepSetting(); return; }
+  if (act === 'sleeponoff') { settings = {...settings, sleep: settings.sleep === false}; saveSettings(); sleepSync(); return; }
   if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
   if (act === 'triptest') { const N = Date.now(), x = (evs || []).filter(e => e.loc && !e.allDay && +e.e > N).sort((a, b) => a.s - b.s)[0];
     if (!x) { tripTest = 'Aucun rendez-vous à venir avec une adresse dans ton agenda.'; render(); return; }
