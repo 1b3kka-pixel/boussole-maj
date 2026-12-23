@@ -85,7 +85,7 @@ const ferLbl = d => offOf(d) ? 'off' : 'férié';
 const ferie = (d = new Date()) => { const o = offOf(d); if (o) return o; const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
   if (wd > 5 || ferie(d)) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
-const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // les jours en entreprise seulement, sans rien demander
+const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00', ecole: '17:30', x: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // tous les jours (elle y va toujours), sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
 function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
 function rState(id){ const r = settings.rday; return r && r.day === today() ? r[id] || null : null; }

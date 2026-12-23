@@ -85,7 +85,7 @@ const ferLbl = d => offOf(d) ? 'off' : 'férié';
 const ferie = (d = new Date()) => { const o = offOf(d); if (o) return o; const n = feries(d.getFullYear())[`${d.getMonth() + 1}-${d.getDate()}`]; return n && !(n === 'Lundi de Pentecôte' && window.PERSO && PERSO.pentecote === false) ? n : null; };
 function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-${String(m.getDate()).padStart(2,'0')}`, wd = ((d.getDay() + 6) % 7) + 1;
   if (wd > 5 || ferie(d)) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
-const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // les jours en entreprise seulement, sans rien demander
+const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00', ecole: '17:30', x: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // tous les jours (elle y va toujours), sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
 function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
 function rState(id){ const r = settings.rday; return r && r.day === today() ? r[id] || null : null; }
@@ -542,13 +542,14 @@ function pathHtml(M){ const N = Date.now();
   return `<div class="path"><div class="tr"><div class="lb">il est ${hm(N)} · ${left > 0 ? 'encore ' + fmtD(left) : left === 0 ? 'c’est maintenant' : 'depuis ' + fmtD(-left)}</div><div class="track">${segs}<span class="knob" style="left:${p * 100}%"></span></div>${labs}</div><div class="tg"><small>${M.goal}</small><strong>${hm(M.to)}</strong></div></div>`; }
 function btnHtml(M){ let h = '';
   if (M.btn) h += `<button class="go" data-act="${M.btn.act}"${M.btn.t ? ` data-t="${esc(M.btn.t)}"` : ''}>${esc(M.btn.label)}</button>`;
-  else if (M.pick) h += `<button class="go" data-act="start">Commencer : ${esc(shortT(M.pick))}</button>`;
-  const more = M.more || (M.pick ? [['Pas maintenant', 'skip'], ['Demain', 'tomorrow']] : []);
+  const more = M.more || (M.pick ? [['Demain', 'tomorrow']] : []);
   if (more.length) h += more.map(x => `<button class="more" data-act="${x[1]}">${x[0]}</button>`).join('');
   return h ? `<div class="acts" data-id="${esc(M.pick ? M.pick.id : M.id || '')}">${h}</div>` : ''; }
 function setTxt(sel, v, html){ const e = $(sel); if (!e) return; if (html) { if (e.innerHTML !== v) e.innerHTML = v; } else if (e.textContent !== v) e.textContent = v; }
-function drawScreen(M){ const s = $('#scr'); if (!s) return; const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
-  setTxt('#skind', M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment'); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
+function drawScreen(M){ const s = $('#scr'); if (!s) return;
+  // La tuile entière est le bouton : un toucher n'importe où lance la tâche proposée (pas de « Commencer » ni « Pas maintenant »).
+  const tap = M.pick && !M.btn; if (tap) { const gen = /^(Un moment pour toi|Rien de prévu|En entreprise|À l’école)/.test(M.big); M = {...M, big: shortT(M.pick) + '.', sub: gen || /Une tâche t’attend/.test(M.sub) ? 'Le temps de ' + songsLeft((M.pick.est || 15) * MIN) + '.' : M.sub}; s.dataset.act = 'start'; s.dataset.id = M.pick.id; } else if (s.dataset.act) { delete s.dataset.act; delete s.dataset.id; } const act = (M.kind === 'tache' && !M.paused) || M.kind === 'depart' || M.kind === 'rdv' || M.goal === 'fin du créneau' || (M.kind === 'libre' && M.goal === 'ça commence' && M.from && Date.now() >= M.from); if (s.classList.contains('act') !== act) s.classList.toggle('act', act);
+  setTxt('#skind', tap ? '<span class="ring"></span>Touche quand tu y vas' : M.kind === 'depart' ? 'Départ' : M.kind === 'rdv' ? 'Rendez-vous' : douxOn() ? 'Aujourd’hui' : 'En ce moment', 1); setTxt('#sbig', M.big); setTxt('#ssub', M.sub); setTxt('#slive', M.live || '', 1);
   const ob = $('#sobj'), k = M.objs ? M.objs.join('|') : ''; if (ob.dataset.k !== k) { ob.innerHTML = M.objs ? objsHtml({objs: M.objs}) : ''; ob.dataset.k = k; }
   if (M.kind === 'depart' && BS.music && Date.now() - musAt > 3000) { musAt = Date.now(); BS.music().then(r => { mus = r; }); }
   setTxt('#spath', songHtml(M), 1);
@@ -628,6 +629,7 @@ sky(); setInterval(sky, 60e3);
 /* ---------- actions ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.id === 'scr' && (fanOpen || muteOpen || e.target.closest('button,a,input,textarea,#fan,.imps,.dov,.tk,.objs'))) return;
   const act = b.dataset.act, hold = b.closest('[data-id]'), t = hold ? tasks[hold.dataset.id] : null;
   if (act === 'icspaste') { (BS.paste ? BS.paste() : Promise.resolve('')).then(v => setIcs(v)); return; }
   if (act === 'gtasks') { gtConnect(); return; }
@@ -986,7 +988,9 @@ Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","sortie":true,"social":fa
 /* ---------- tâches de progression PM, jours en entreprise ---------- */
 const PM = (window.PERSO && PERSO.pm) || [];
 function isoWeek(d){ const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); }
-function pmTasks(){ const n = new Date(); if (weekMode(n) !== 'travail') return;
+// Dec 22 : elle a demandé de retirer les tâches de progression PM (trop nombreuses). On n'en crée plus et on retire celles qui restent à faire.
+function pmTasks(){ let ch = false; for (const t of all()) if (t.ai === 'pm' && t.status !== 'done') { delete tasks[t.id]; ch = true; } if (ch) { saveTasks(); render(); } }
+function pmTasksOld(){ const n = new Date(); if (weekMode(n) !== 'travail') return;
   const wd = ((n.getDay() + 6) % 7) + 1, wk = wkKey(n), iw = isoWeek(n), mo = n.getFullYear() + '-' + (n.getMonth() + 1);
   const done = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]); let add = 0;
   for (const p of PM) { if (wd < p.d) continue; if (p.f === '2w' && iw % 2) continue;
