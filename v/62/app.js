@@ -660,7 +660,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   // Tuile du moment au milieu : glisser vers la droite = la routine (anneau du jour), vers la gauche = la semaine.
   const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : null; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane pr" id="prt">${rtnHtml()}</div><div class="pane">${renderNow()}</div><div class="pane pw">${routeHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
   { const d = $('#duo'); d.scrollLeft = dx != null ? dx : d.clientWidth + 28; duoDots(); }
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + clCardHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
@@ -705,6 +705,8 @@ document.addEventListener('click', e => {
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
   if (act === 'ecoute') { ecOpen(); return; }
+  if (act === 'cltick') { settings = {...settings, cl: (settings.cl || []).map(x => x.id === b.dataset.id ? {...x, done: x.done ? 0 : Date.now()} : x)}; saveSettings(); render(); return; }
+  if (act === 'clok') { settings = {...settings, cl: (settings.cl || []).filter(x => x.id !== b.dataset.id)}; saveSettings(); render(); return; }
   if (act === 'sleepacc') { BS.sleepSetting && BS.sleepSetting(); return; }
   if (act === 'sleeponoff') { settings = {...settings, sleep: settings.sleep === false}; saveSettings(); sleepSync(); return; }
   if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
@@ -1092,7 +1094,36 @@ window.addEventListener('bsopen', ecPending); setTimeout(ecPending, 900); docume
 
 /* ---------- démarrage ---------- */
 async function boot_notifs(){ try { notif = await BS.initNotifs(); if (notif.why === 'web') notif.ok = null; } catch (e) { notif = {ok: null}; } render(); }
-function refresh(){ mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
+/* ---------- liste de courses : « Partager › Boussole » depuis n'importe quelle app (24/12) ---------- */
+const clNorm = x => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+function clAdd(names){ const L = [...(settings.cl || [])], have = new Set(L.map(x => clNorm(x.n))); let k = 0;
+  for (let n of names) { n = String(n || '').replace(/^[\s•\-*\d.)]+/, '').replace(/[.;,:!]+$/, '').trim(); if (!n || n.length > 60 || have.has(clNorm(n))) continue; have.add(clNorm(n)); L.push({id: 'c' + Date.now().toString(36) + (k++), n: n.charAt(0).toUpperCase() + n.slice(1), at: Date.now()}); }
+  if (k) { settings = {...settings, cl: L}; saveSettings(); render(); clEnrich(); } }
+let clBusy = false;
+async function clEnrich(){ const todo = (settings.cl || []).filter(x => !x.w && !x.tried); if (!todo.length || clBusy || !AI()) return; clBusy = true;
+  try { const arr = await BS.askJson(settings.key, `Pour chaque aliment de sa liste de courses (en France), donne : ou = où l'acheter, UNE valeur parmi "Supermarché", "Magasin bio ou vrac", "Marché", "Boulangerie", "Pharmacie" (le plus simple et courant ; supermarché par défaut) ; kcal = calories moyennes pour 100 g (produit tel qu'on l'achète, nombre entier) ; prot = protéines en g pour 100 g (une décimale au plus).
+Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","ou":"Supermarché","kcal":63,"prot":11}].
+
+${todo.map(x => `${x.id} : ${x.n}`).join('\n')}`), by = {}; (arr || []).forEach(a => { if (a && a.id) by[a.id] = a; });
+    settings = {...settings, cl: (settings.cl || []).map(x => { const a = by[x.id]; return a ? {...x, w: String(a.ou || 'Supermarché'), kcal: Math.round(+a.kcal) || null, prot: a.prot != null ? Math.round(+a.prot * 10) / 10 : null} : todo.some(t => t.id === x.id) ? {...x, tried: 1} : x; })}; saveSettings(); render(); } catch (e) {}
+  clBusy = false; }
+function clCardHtml(){ const L = settings.cl || []; if (!L.length) return BS.native ? '<section class="card clc"><h2>Ta liste de courses</h2><p class="clnote" style="font-size:13.5px;opacity:.7">Vide pour l’instant. Pour ajouter un aliment : sélectionne-le dans Claude ou sur une page web, touche Partager, puis Liste de courses.</p></section>' : ''; const G = {}, ord = ['Supermarché', 'Magasin bio ou vrac', 'Marché', 'Boulangerie', 'Pharmacie'];
+  L.forEach(x => (G[x.w || 'Supermarché'] = G[x.w || 'Supermarché'] || []).push(x)); const keys = Object.keys(G).sort((a, b) => (ord.indexOf(a) + 9) % 99 - (ord.indexOf(b) + 9) % 99);
+  const f = v => String(v).replace('.', ',');
+  return `<section class="card clc"><h2>Ta liste de courses</h2>${L.some(x => x.kcal) ? '<div class="clu">pour 100 g</div>' : ''}${keys.map(k => `<div class="shop"><h4><span></span>${esc(k)}</h4>${G[k].map(x => `<div class="it${x.done ? ' done' : ''}" data-act="cltick" data-id="${x.id}" role="button"><i class="c"></i><span class="n">${esc(x.n)}</span>${x.prot != null || x.kcal ? `<span class="v">${x.prot != null ? `<b>${f(x.prot)} g</b> protéines` : ''}${x.kcal ? `<br>${x.kcal} kcal` : ''}</span>` : ''}</div>`).join('')}</div>`).join('')}${L.some(x => x.kcal) ? '<p class="clnote">Valeurs moyennes, elles varient selon la marque.</p>' : ''}</section>`; }
+async function loadShared(){ if (!BS.takeShared) return; const Q = await BS.takeShared(); if (!Q || !Q.length) return;
+  for (const q of Q) { const t = String(q.t || '').trim(); if (!t) continue;
+    const lines = t.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    if (t.length <= 40 && lines.length === 1) { clAdd([t]); continue; }
+    if (AI()) { try { const arr = await BS.askJson(settings.key, `Voici un texte qu'elle a partagé depuis une page web ou une conversation sur la nutrition. Extrais UNIQUEMENT les aliments ou produits à acheter en magasin (pas les plats complets si ce sont des recettes : donne leurs ingrédients principaux ; pas les conseils ni les quantités). Noms courts au singulier ou comme on les écrit sur une liste de courses (ex. « Lentilles corail », « Graines de chia », « Épinards »). Maximum 15.
+Réponds UNIQUEMENT par un tableau JSON de chaînes : ["...","..."]. Tableau vide si rien.
+
+Texte :
+${t.slice(0, 6000)}`); if (Array.isArray(arr)) { clAdd(arr); continue; } } catch (e) {} }
+    if (lines.length > 1 && lines.every(l => l.length <= 40)) clAdd(lines); else clAdd([t.slice(0, 60)]); } }
+function clHtml(){ const L = settings.cl || []; if (!L.length) return '';
+  return `<div class="cl"><small>Sur ta liste</small><div>${L.map(x => `<button data-act="clok" data-id="${x.id}">${esc(x.n)}</button>`).join('')}</div></div>`; }
+function refresh(){ if ((settings.cl || []).some(x => x.done && !sameDay(x.done))) { settings = {...settings, cl: settings.cl.filter(x => !x.done || sameDay(x.done))}; saveSettings(); } setTimeout(loadShared, 600); setTimeout(clEnrich, 5000); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
 setInterval(tick, 1000);
 setInterval(() => { pmTasks(); loadCal(); }, 15 * 60000);
 let liveCheck = 0; setInterval(() => { if (Math.abs(Date.now() - liveCheck) >= 60e3) { liveCheck = Date.now(); liveTrips(); } }, 1000);
