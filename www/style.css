@@ -394,3 +394,6 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .route .lm.off i{background:transparent;border:2px solid rgba(255,255,255,.8);box-shadow:none!important}
 .route .rme{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;opacity:.8}
 .route .rnone{position:relative;z-index:2;margin-top:30%;text-align:center;opacity:.7;font-size:15px}
+/* liste de courses (partagée depuis d'autres apps) */
+.rtn .cl{position:relative;z-index:2;margin-top:14px}.rtn .cl small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:8px}
+.rtn .cl div{display:flex;flex-wrap:wrap;gap:6px}.rtn .cl button{font:inherit;font-size:13.5px;color:#fff;background:rgba(255,255,255,.16);border:0;border-radius:99px;padding:6px 12px;cursor:pointer}

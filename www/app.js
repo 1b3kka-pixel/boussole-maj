@@ -596,7 +596,7 @@ function rtnHtml(){ const n = new Date(), m = n.getHours() * 60 + n.getMinutes()
   sv += '</svg>';
   const lab = live ? it[cur].g : 'Pour l’instant', big = live ? it[cur].n + '.' : 'Rien dans ta routine.';
   const sub = live ? (nx ? 'Ensuite : ' + nx.n.toLowerCase() + '.' : 'Et la journée est finie.') : nx ? `Ensuite : ${nx.n.toLowerCase()}, ${inSongs((nx.m - m) * MIN)}.` : 'Bonne nuit.';
-  return `<section class="card rtn">${skyDeco(h)}<div class="k">Ta routine</div><div class="ring">${sv}<div class="c"><small>${esc(lab)}</small><b>${esc(big)}</b></div></div><p class="nx">${esc(sub)}</p></section>`; }
+  return `<section class="card rtn">${skyDeco(h)}<div class="k">Ta routine</div><div class="ring">${sv}<div class="c"><small>${esc(lab)}</small><b>${esc(big)}</b></div></div><p class="nx">${esc(sub)}</p>${clHtml()}</section>`; }
 let rtnMin = -1;
 function duoDots(){ const d = $('#duo'), o = $('#duod'); if (!d || !o) return; const i = Math.round(d.scrollLeft / (d.clientWidth + 28)); [...o.children].forEach((x, k) => x.classList.toggle('on', k === i)); }
 document.addEventListener('scroll', e => { if (e.target && e.target.id === 'duo') duoDots(); }, {capture: true, passive: true});
@@ -705,6 +705,7 @@ document.addEventListener('click', e => {
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
   if (act === 'ecoute') { ecOpen(); return; }
+  if (act === 'clok') { settings = {...settings, cl: (settings.cl || []).filter(x => x.id !== b.dataset.id)}; saveSettings(); render(); return; }
   if (act === 'sleepacc') { BS.sleepSetting && BS.sleepSetting(); return; }
   if (act === 'sleeponoff') { settings = {...settings, sleep: settings.sleep === false}; saveSettings(); sleepSync(); return; }
   if (act === 'sigstyle') { settings.sigStyle = +b.dataset.s; BS.setSigStyle && BS.setSigStyle(settings.sigStyle); saveSettings(); BS.previewSig && BS.previewSig(settings.sigStyle); return; }
@@ -1092,7 +1093,24 @@ window.addEventListener('bsopen', ecPending); setTimeout(ecPending, 900); docume
 
 /* ---------- démarrage ---------- */
 async function boot_notifs(){ try { notif = await BS.initNotifs(); if (notif.why === 'web') notif.ok = null; } catch (e) { notif = {ok: null}; } render(); }
-function refresh(){ mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
+/* ---------- liste de courses : « Partager › Boussole » depuis n'importe quelle app (24/12) ---------- */
+const clNorm = x => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+function clAdd(names){ const L = [...(settings.cl || [])], have = new Set(L.map(x => clNorm(x.n))); let k = 0;
+  for (let n of names) { n = String(n || '').replace(/^[\s•\-*\d.)]+/, '').replace(/[.;,:!]+$/, '').trim(); if (!n || n.length > 60 || have.has(clNorm(n))) continue; have.add(clNorm(n)); L.push({id: 'c' + Date.now().toString(36) + (k++), n: n.charAt(0).toUpperCase() + n.slice(1), at: Date.now()}); }
+  if (k) { settings = {...settings, cl: L}; saveSettings(); render(); } }
+async function loadShared(){ if (!BS.takeShared) return; const Q = await BS.takeShared(); if (!Q || !Q.length) return;
+  for (const q of Q) { const t = String(q.t || '').trim(); if (!t) continue;
+    const lines = t.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    if (t.length <= 40 && lines.length === 1) { clAdd([t]); continue; }
+    if (AI()) { try { const arr = await BS.askJson(settings.key, `Voici un texte qu'elle a partagé depuis une page web ou une conversation sur la nutrition. Extrais UNIQUEMENT les aliments ou produits à acheter en magasin (pas les plats complets si ce sont des recettes : donne leurs ingrédients principaux ; pas les conseils ni les quantités). Noms courts au singulier ou comme on les écrit sur une liste de courses (ex. « Lentilles corail », « Graines de chia », « Épinards »). Maximum 15.
+Réponds UNIQUEMENT par un tableau JSON de chaînes : ["...","..."]. Tableau vide si rien.
+
+Texte :
+${t.slice(0, 6000)}`); if (Array.isArray(arr)) { clAdd(arr); continue; } } catch (e) {} }
+    if (lines.length > 1 && lines.every(l => l.length <= 40)) clAdd(lines); else clAdd([t.slice(0, 60)]); } }
+function clHtml(){ const L = settings.cl || []; if (!L.length) return '';
+  return `<div class="cl"><small>Sur ta liste</small><div>${L.map(x => `<button data-act="clok" data-id="${x.id}">${esc(x.n)}</button>`).join('')}</div></div>`; }
+function refresh(){ setTimeout(loadShared, 600); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
 setInterval(tick, 1000);
 setInterval(() => { pmTasks(); loadCal(); }, 15 * 60000);
 let liveCheck = 0; setInterval(() => { if (Math.abs(Date.now() - liveCheck) >= 60e3) { liveCheck = Date.now(); liveTrips(); } }, 1000);
