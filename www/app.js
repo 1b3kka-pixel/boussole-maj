@@ -658,7 +658,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   const pfL = () => [document.querySelector('#scr'), ...document.querySelectorAll('#main > section, #main > details')].filter(Boolean), pfOld = pfL(), pfI = pfOld.findIndex(e => e.classList.contains('infocus')), pfK = pfI >= 0 ? pfOld[pfI].className.replace(/\binfocus\b/, '').trim() : '';
   document.body.classList.add('pfnt');
   // Tuile du moment au milieu : glisser vers la droite = la routine (anneau du jour), vers la gauche = la semaine.
-  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : null; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane pr" id="prt">${rtnHtml()}</div><div class="pane">${renderNow()}</div><div class="pane pw">${routeHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
+  const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : null; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane pr" id="prt">${rtnHtml()}</div><div class="pane">${renderNow()}</div><div class="pane pw">${routeHtml()}</div><div class="pane pw">${platsHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i><i></i></div>`;
   { const d = $('#duo'); d.scrollLeft = dx != null ? dx : d.clientWidth + 28; duoDots(); }
   const P = planOn(); $('#main').innerHTML = dayFocusHtml() + clCardHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
@@ -705,6 +705,10 @@ document.addEventListener('click', e => {
     if (t) put({...t, ai: 'manual', [f]: v === null ? !t[f] : v, ...(f === 'est' && t.status !== 'doing' ? {dur: v} : {})}); return; }
   if (act === 'setupok') { settings = {...settings, setupDone: true}; saveSettings(); loadCal(); return; }
   if (act === 'ecoute') { ecOpen(); return; }
+  if (act === 'platopen') { const x = (settings.plats || []).find(y => y.id === b.dataset.id); if (!x) return; document.querySelectorAll('.pov').forEach(e => e.remove()); document.body.insertAdjacentHTML('beforeend', platBox(x)); requestAnimationFrame(() => { const o = document.querySelector('.pov'); if (o) o.classList.add('on'); }); return; }
+  if (act === 'platshut') { if (e.target.closest('.pbox')) return; document.querySelectorAll('.pov').forEach(e => e.remove()); return; }
+  if (act === 'platcl') { const x = (settings.plats || []).find(y => y.id === b.dataset.id); if (x) clAdd(x.ing.map(i => i.replace(/^[\d.,/½¼¾]+\s*(g|kg|cl|ml|l)?\s*(de |d’|d')?/i, '').replace(/^(une?|des|du|de la|quelques)\s+/i, ''))); b.textContent = 'Ajouté à ta liste de courses'; return; }
+  if (act === 'platnow') { settings = {...settings, platNow: b.dataset.id}; saveSettings(); document.querySelectorAll('.pov').forEach(e => e.remove()); render(); return; }
   if (act === 'cltick') { settings = {...settings, cl: (settings.cl || []).map(x => x.id === b.dataset.id ? {...x, done: x.done ? 0 : Date.now()} : x)}; saveSettings(); render(); return; }
   if (act === 'clok') { settings = {...settings, cl: (settings.cl || []).filter(x => x.id !== b.dataset.id)}; saveSettings(); render(); return; }
   if (act === 'sleepacc') { BS.sleepSetting && BS.sleepSetting(); return; }
@@ -1118,15 +1122,32 @@ async function loadShared(){ if (!BS.takeShared) return; const Q = await BS.take
       const main = d.querySelector('article,main,[role=main]') || d.body, txt = ((d.title || '') + '\n' + (main ? main.innerText || main.textContent : '')).replace(/\s+\n/g, '\n').replace(/[ \t]+/g, ' ').trim(); if (txt.length > 80) t = 'Page web partagée (garde seulement les aliments principaux que la page recommande d’acheter ou d’ajouter à son alimentation, 8 au maximum) :\n' + txt; } catch (e) {} }
     const lines = t.split(/\n+/).map(x => x.trim()).filter(Boolean);
     if (t.length <= 40 && lines.length === 1) { clAdd([t]); continue; }
+    if (AI() && t.length > 120) { try { const R = await BS.askJson(settings.key, `Voici un texte qu'elle a partagé (page web ou conversation avec Claude). Est-ce la recette d'UN plat précis (ingrédients + préparation) ? Si oui, renvoie {"plat":{"n":"nom court du plat","prot":protéines en g pour la portion (entier),"kcal":kcal pour la portion (entier),"ing":["1 boîte de thon", ...],"st":["étape courte", ...]}} (8 étapes max, phrases courtes, tutoiement). Sinon renvoie {"plat":null}. Réponds UNIQUEMENT par ce JSON.
+
+Texte :
+${t.slice(0, 8000)}`); if (R && R.plat && R.plat.n) { platAdd(R.plat); continue; } } catch (e) {} }
     if (AI()) { try { const arr = await BS.askJson(settings.key, `Voici un texte qu'elle a partagé depuis une page web ou une conversation sur la nutrition. Extrais UNIQUEMENT les aliments ou produits à acheter en magasin (pas les plats complets si ce sont des recettes : donne leurs ingrédients principaux ; pas les conseils ni les quantités). Noms courts au singulier ou comme on les écrit sur une liste de courses (ex. « Lentilles corail », « Graines de chia », « Épinards »). Maximum 15.
 Réponds UNIQUEMENT par un tableau JSON de chaînes : ["...","..."]. Tableau vide si rien.
 
 Texte :
 ${t.slice(0, 6000)}`); if (Array.isArray(arr) && arr.length) { clAdd(arr); continue; } } catch (e) {} }
     if (isUrl) continue; if (lines.length > 1 && lines.every(l => l.length <= 40)) clAdd(lines); else clAdd([t.slice(0, 60)]); } }
+/* ---------- tes plats : ceux qu'elle aime refaire (24/12) ---------- */
+let platOpen = null;
+function platAdd(x){ const L = [...(settings.plats || [])], n = String(x.n || '').trim(); if (!n) return; const i = L.findIndex(y => clNorm(y.n) === clNorm(n));
+  const P = {id: i >= 0 ? L[i].id : 'p' + Date.now().toString(36), n, prot: Math.round(+x.prot) || null, kcal: Math.round(+x.kcal) || null, ing: (x.ing || []).map(String).slice(0, 20), st: (x.st || []).map(String).slice(0, 10), at: Date.now()};
+  if (i >= 0) L[i] = {...L[i], ...P}; else L.unshift(P); settings = {...settings, plats: L, platNow: P.id}; saveSettings(); render(); }
+function platsHtml(){ const L = settings.plats || [], now = L.find(x => x.id === settings.platNow) || L[0];
+  if (!L.length) return `<section class="card wk plats"><div class="k">Tes plats</div><p class="rnone">Quand Claude te donne la recette d’un plat que tu aimes, partage sa réponse vers Liste de courses : le plat se range ici.</p></section>`;
+  const pr = x => x.prot ? `${x.prot} g de protéines` + (x.kcal ? ` · ${x.kcal} kcal` : '') : '';
+  return `<section class="card wk plats"><div class="k">Tes plats</div><div class="pnow" data-act="platopen" data-id="${now.id}" role="button"><small>En ce moment</small><b>${esc(now.n)}</b><em>${esc(pr(now))}</em></div><div class="plst">${L.filter(x => x !== now).map(x => `<div class="pit" data-act="platopen" data-id="${x.id}" role="button">${esc(x.n)}${x.prot ? `<em>${x.prot} g prot.</em>` : ''}</div>`).join('')}</div></section>`; }
+function platBox(x){ return `<div class="pov" data-act="platshut"><div class="pbox"><h3>${esc(x.n)}</h3>${x.prot ? `<div class="ppro"><span><b>${x.prot} g</b> de protéines</span>${x.kcal ? `<span>${x.kcal} kcal</span>` : ''}</div>` : ''}${x.ing.length ? `<h4>Ce qu’il faut</h4><ul>${x.ing.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}${x.st.length ? `<h4>Comment</h4><ol>${x.st.map(i => `<li>${esc(i)}</li>`).join('')}</ol>` : ''}<button class="btn" data-act="platcl" data-id="${x.id}">Ajouter à ma liste de courses</button>${settings.platNow !== x.id ? `<button class="btn ghost" data-act="platnow" data-id="${x.id}">C’est mon plat du moment</button>` : ''}</div></div>`; }
 function clHtml(){ const L = settings.cl || []; if (!L.length) return '';
   return `<div class="cl"><small>Sur ta liste</small><div>${L.map(x => `<button data-act="clok" data-id="${x.id}">${esc(x.n)}</button>`).join('')}</div></div>`; }
-function refresh(){ if ((settings.cl || []).some(x => x.done && !sameDay(x.done))) { settings = {...settings, cl: settings.cl.filter(x => !x.done || sameDay(x.done))}; saveSettings(); } setTimeout(loadShared, 600); setTimeout(clEnrich, 5000); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
+function platSeed(){ if (settings.plats !== undefined) return; settings = {...settings, platNow: 'p_thon', plats: [{id: 'p_thon', n: 'Thon, chou-fleur rôti et épinards', prot: 50, kcal: 375, at: Date.now(),
+  ing: ['1 boîte de thon au naturel (environ 120 g)', 'Chou-fleur', 'Épinards', '1 œuf', 'Fromage (environ 35 g)'],
+  st: ['Fais rôtir le chou-fleur au four jusqu’à ce qu’il dore.', 'Fais cuire l’œuf 9 minutes dans l’eau bouillante.', 'Fais revenir les épinards quelques minutes.', 'Égoutte le thon et mets tout dans l’assiette avec le fromage.']}]}; saveSettings(); }
+function refresh(){ platSeed(); if ((settings.cl || []).some(x => x.done && !sameDay(x.done))) { settings = {...settings, cl: settings.cl.filter(x => !x.done || sameDay(x.done))}; saveSettings(); } setTimeout(loadShared, 600); setTimeout(clEnrich, 5000); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
 setInterval(tick, 1000);
 setInterval(() => { pmTasks(); loadCal(); }, 15 * 60000);
 let liveCheck = 0; setInterval(() => { if (Math.abs(Date.now() - liveCheck) >= 60e3) { liveCheck = Date.now(); liveTrips(); } }, 1000);
