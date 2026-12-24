@@ -397,3 +397,13 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 /* liste de courses (partagée depuis d'autres apps) */
 .rtn .cl{position:relative;z-index:2;margin-top:14px}.rtn .cl small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:8px}
 .rtn .cl div{display:flex;flex-wrap:wrap;gap:6px}.rtn .cl button{font:inherit;font-size:13.5px;color:#fff;background:rgba(255,255,255,.16);border:0;border-radius:99px;padding:6px 12px;cursor:pointer}
+/* liste de courses sous la tuile principale */
+.clc{position:relative}.clc .clu{position:absolute;right:18px;top:22px;font-size:11px;opacity:.55}
+.clc .shop{margin-top:14px}.clc .shop h4{font-size:13px;font-weight:600;opacity:.85;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.clc .shop h4 span{width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.clc .it{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07);margin-bottom:6px;cursor:pointer;transition:opacity .3s}
+.clc .it .c{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.55)}
+.clc .it .n{flex:1;font-size:15px}.clc .it .v{text-align:right;font-size:12px;line-height:1.35;opacity:.8;white-space:nowrap}
+.clc .it .v b{font-weight:600;font-size:13px;color:var(--acc)}
+.clc .it.done{opacity:.35}.clc .it.done .c{background:var(--acc);border-color:var(--acc)}.clc .it.done .n{text-decoration:line-through}
+.clc .clnote{font-size:11.5px;opacity:.5;margin:8px 0 0}
