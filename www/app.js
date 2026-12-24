@@ -1107,7 +1107,7 @@ Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","ou":"Supermarché","kcal
 ${todo.map(x => `${x.id} : ${x.n}`).join('\n')}`), by = {}; (arr || []).forEach(a => { if (a && a.id) by[a.id] = a; });
     settings = {...settings, cl: (settings.cl || []).map(x => { const a = by[x.id]; return a ? {...x, w: String(a.ou || 'Supermarché'), kcal: Math.round(+a.kcal) || null, prot: a.prot != null ? Math.round(+a.prot * 10) / 10 : null} : todo.some(t => t.id === x.id) ? {...x, tried: 1} : x; })}; saveSettings(); render(); } catch (e) {}
   clBusy = false; }
-function clCardHtml(){ const L = settings.cl || []; if (!L.length) return BS.native ? '<section class="card clc"><h2>Ta liste de courses</h2><p class="clnote" style="font-size:13.5px;opacity:.7">Vide pour l’instant. Pour ajouter un aliment : sélectionne-le dans Claude ou sur une page web, touche Partager, puis Liste de courses.</p></section>' : ''; const G = {}, ord = ['Supermarché', 'Magasin bio ou vrac', 'Marché', 'Boulangerie', 'Pharmacie'];
+function clCardHtml(){ const L = settings.cl || []; if (!L.length) return BS.native ? '<section class="card clc"><h2>Ta liste de courses</h2><p class="clnote" style="font-size:13.5px;opacity:.7">' + (sig && sig.v < 9 ? 'Pour ajouter des aliments depuis d’autres apps, installe la version 5.7 de Boussole.' : 'Vide pour l’instant. Pour ajouter un aliment : sélectionne-le dans Claude ou sur une page web, touche Partager, puis Liste de courses.') + '</p></section>' : ''; const G = {}, ord = ['Supermarché', 'Magasin bio ou vrac', 'Marché', 'Boulangerie', 'Pharmacie'];
   L.forEach(x => (G[x.w || 'Supermarché'] = G[x.w || 'Supermarché'] || []).push(x)); const keys = Object.keys(G).sort((a, b) => (ord.indexOf(a) + 9) % 99 - (ord.indexOf(b) + 9) % 99);
   const f = v => String(v).replace('.', ',');
   return `<section class="card clc"><h2>Ta liste de courses</h2>${L.some(x => x.kcal) ? '<div class="clu">pour 100 g</div>' : ''}${keys.map(k => `<div class="shop"><h4><span></span>${esc(k)}</h4>${G[k].map(x => `<div class="it${x.done ? ' done' : ''}" data-act="cltick" data-id="${x.id}" role="button"><i class="c"></i><span class="n">${esc(x.n)}</span>${x.prot != null || x.kcal ? `<span class="v">${x.prot != null ? `<b>${f(x.prot)} g</b> protéines` : ''}${x.kcal ? `<br>${x.kcal} kcal` : ''}</span>` : ''}</div>`).join('')}</div>`).join('')}${L.some(x => x.kcal) ? '<p class="clnote">Valeurs moyennes, elles varient selon la marque.</p>' : ''}</section>`; }
@@ -1119,7 +1119,7 @@ async function loadShared(){ if (!BS.takeShared) return; const Q = await BS.take
 Réponds UNIQUEMENT par un tableau JSON de chaînes : ["...","..."]. Tableau vide si rien.
 
 Texte :
-${t.slice(0, 6000)}`); if (Array.isArray(arr)) { clAdd(arr); continue; } } catch (e) {} }
+${t.slice(0, 6000)}`); if (Array.isArray(arr) && arr.length) { clAdd(arr); continue; } } catch (e) {} }
     if (lines.length > 1 && lines.every(l => l.length <= 40)) clAdd(lines); else clAdd([t.slice(0, 60)]); } }
 function clHtml(){ const L = settings.cl || []; if (!L.length) return '';
   return `<div class="cl"><small>Sur ta liste</small><div>${L.map(x => `<button data-act="clok" data-id="${x.id}">${esc(x.n)}</button>`).join('')}</div></div>`; }
