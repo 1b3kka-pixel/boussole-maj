@@ -653,7 +653,7 @@ function settingsHtml(){
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
   <div style="margin-top:14px">${setupFields(true)}</div></details>`; }
-function render(){ const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
+function render(){ if (payDrag || payHold) { clearTimeout(render.t); render.t = setTimeout(render, 1500); return; } const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.dataset.pamt || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
   // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
@@ -662,7 +662,7 @@ function render(){ const ae = document.activeElement; if (ae && ae.dataset && (a
   // Tuile du moment au milieu : glisser vers la droite = la routine (anneau du jour), vers la gauche = la semaine.
   const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : null; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane pr" id="prt">${rtnHtml()}</div><div class="pane">${renderNow()}</div><div class="pane pw">${routeHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
   { const d = $('#duo'); d.scrollLeft = dx != null ? dx : d.clientWidth + 28; duoDots(); }
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + clCardHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + clCardHtml() + payCardHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
@@ -1185,10 +1185,46 @@ function platSeed2(){ if ((settings.platSeedV2 || 0) >= 1) return; const P = {id
   ing: ['Blanc d’œuf liquide (10 cl)', 'Tomate (1)', 'Tofu (1 pavé)', 'Concombre (1 morceau)', 'Thon au naturel (2 grosses c. à café)', 'Skyr (2 grosses c. à café)', 'Sauce sriracha (2 filets)', 'Citron', 'Poivre', 'Huile d’olive en spray (4 pschits)'],
   st: ['Coupe la tomate, le tofu et le concombre en dés.', 'Mets 4 pschits d’huile d’olive dans une petite poêle.', 'Fais cuire le blanc d’œuf avec les dés de tomate, puis sers-les à part.', 'Dans la même poêle, fais dorer les dés de tofu avec l’huile qui reste.', 'Dans un bol, mélange le tofu, le concombre et la sriracha.', 'Ajoute le thon, le skyr, un filet de citron et du poivre, puis mélange.']};
   settings = {...settings, platSeedV2: 1, plats: [P, ...(settings.plats || []).filter(x => x.id !== P.id)]}; saveSettings(); }
-function refresh(){ platSeed(); platSeed2(); setTimeout(() => { try { repriseTasks(); } catch (e) {} }, 1500); if ((settings.cl || []).some(x => x.done && !sameDay(x.done))) { settings = {...settings, cl: settings.cl.filter(x => !x.done || sameDay(x.done))}; saveSettings(); } setTimeout(loadShared, 600); setTimeout(clEnrich, 5000); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
+function refresh(){ platSeed(); payInit(); platSeed2(); setTimeout(() => { try { repriseTasks(); } catch (e) {} }, 1500); if ((settings.cl || []).some(x => x.done && !sameDay(x.done))) { settings = {...settings, cl: settings.cl.filter(x => !x.done || sameDay(x.done))}; saveSettings(); } setTimeout(loadShared, 600); setTimeout(clEnrich, 5000); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
 setInterval(tick, 1000);
 setInterval(() => { pmTasks(); loadCal(); }, 15 * 60000);
 let liveCheck = 0; setInterval(() => { if (Math.abs(Date.now() - liveCheck) >= 60e3) { liveCheck = Date.now(); liveTrips(); } }, 1000);
 BS.onResume(refresh);
 (async () => { await restoreIfNeeded(); render(); boot_notifs(); refresh(); backup(); })();
+// Ce qui part chaque mois : calendrier des prélèvements (liste chiffrée dans pay.js, déchiffrée avec le jeton de l'app).
+let PAYL = null, payDrag = null, paySel = null, payHold = false, payJust = 0;
+async function payInit(){ if (PAYL || !window.PAYENC || !window.PERSO || !PERSO.token || !(window.crypto && crypto.subtle)) return;
+  try { const raw = Uint8Array.from(atob(PAYENC), c => c.charCodeAt(0)), key = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(PERSO.token)), 'AES-GCM', false, ['decrypt']);
+    const L = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: raw.slice(0, 12)}, key, raw.slice(12))));
+    PAYL = {}; L.forEach(x => PAYL[x.id] = x);
+    if (!settings.pay) { settings = {...settings, pay: L.map(x => ({id: x.id, d: x.d}))}; saveSettings(); }
+    else { const have = new Set(settings.pay.map(x => x.id)), add = L.filter(x => !have.has(x.id) && !(settings.payNo || []).includes(x.id)); if (add.length) { settings = {...settings, pay: [...settings.pay, ...add.map(x => ({id: x.id, d: x.d}))]}; saveSettings(); } }
+    render(); } catch (e) {} }
+function payItems(){ return PAYL ? (settings.pay || []).filter(x => PAYL[x.id]).map(x => ({...PAYL[x.id], d: x.d, a: x.a})) : []; }
+const payEur = v => v == null ? '' : Number(v).toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+document.addEventListener('focusin', e => { const i = e.target.dataset && e.target.dataset.pamt; if (i) { const x = (settings.pay || []).find(y => y.id === i); e.target.value = x && x.a != null ? String(x.a).replace('.', ',') : ''; } });
+document.addEventListener('change', e => { const i = e.target.dataset && e.target.dataset.pamt; if (!i) return; const v = parseFloat(String(e.target.value).replace(/[^0-9,.]/g, '').replace(',', '.')); settings = {...settings, pay: (settings.pay || []).map(x => x.id === i ? {...x, a: isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : undefined} : x)}; saveSettings(); e.target.blur(); render(); });
+function payLg(x, z){ const st = `width:${z}px;height:${z}px`; return x.img ? `<span class="plg" data-pid="${x.id}" style="${st};background:#000 url(${x.img}) center/cover"></span>` : `<span class="plg" data-pid="${x.id}" style="${st};background:${x.c};font-size:${Math.round(z * .3)}px;${x.wc ? 'color:' + x.wc : ''}">${x.g}</span>`; }
+const payDay = d => d === 1 ? '1er' : d;
+function payCardHtml(){ const L = payItems(); if (!L.length) return '';
+  const n = new Date(), y = n.getFullYear(), m = n.getMonth(), last = new Date(y, m + 1, 0).getDate(), off = (new Date(y, m, 1).getDay() + 6) % 7, td = n.getDate();
+  const on = d => L.filter(x => Math.min(x.d, last) === d);
+  let g = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<div class="pdn">${x}</div>`).join('') + '<div></div>'.repeat(off);
+  for (let d = 1; d <= last; d++) { const ps = on(d); g += `<div class="pd${d === td ? ' t' : ''}${d < td ? ' past' : ''}${ps.length ? ' has' : ''}${d === paySel ? ' sel' : ''}" data-pday="${d}"${ps[0] ? ` style="--c:${ps[0].hc || ps[0].c}"` : ''}><div class="pls">${ps.map(x => payLg(x, 26)).join('')}</div><span class="pn">${d}</span></div>`; }
+  const mois = n.toLocaleDateString('fr-FR', {month: 'long'});
+  return `<section class="card payc"><h2>Ce qui part chaque mois</h2><p class="payh">Touche un jour pour voir ce qui part. Pour changer une date, garde le doigt sur un logo et fais-le glisser sur le bon jour. Pour un montant, touche-le dans la liste.</p><div class="pmo">${esc(mois.charAt(0).toUpperCase() + mois.slice(1))}</div><div class="pgrid">${g}</div><div class="ppop">${payPop()}</div><div class="pk">Chaque mois</div>${[...L].sort((a, b) => a.d - b.d).map(x => `<div class="prow">${payLg(x, 30)}<div class="pt">${esc(x.n)}<small>${x.projet ? 'en projet, ' : ''}le ${payDay(x.d)}</small></div><input class="pam" data-pamt="${x.id}" inputmode="decimal" enterkeyhint="done" placeholder="Montant" value="${payEur(x.a)}" aria-label="Montant"></div>`).join('')}</section>`; }
+function payPop(){ if (!paySel) return ''; const ps = payItems().filter(x => Math.min(x.d, new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate()) === paySel);
+  return ps.length ? ps.map(x => `<div class="prow">${payLg(x, 34)}<div class="pt"><b>${esc(x.n)}</b><small>${x.projet ? 'en projet : tomberait' : ''} le ${payDay(x.d)} de chaque mois</small></div></div>`).join('') : `<p class="payh">Le ${payDay(paySel)} : rien ne part.</p>`; }
+function payMove(id, d){ settings = {...settings, pay: (settings.pay || []).map(x => x.id === id ? {...x, d} : x)}; paySel = d; saveSettings(); render(); }
+document.addEventListener('click', e => { const c = e.target.closest('.pgrid [data-pday]'); if (!c || payDrag || Date.now() - payJust < 400) return; const d = +c.dataset.pday; paySel = paySel === d ? null : d; const card = c.closest('.payc'); card.querySelectorAll('.pd').forEach(x => x.classList.toggle('sel', +x.dataset.pday === paySel)); card.querySelector('.ppop').innerHTML = payPop(); });
+(() => { let tm = null, sx = 0, sy = 0, ghost = null, over = null;
+  const end = () => { clearTimeout(tm); tm = null; if (ghost) ghost.remove(); ghost = null; document.querySelectorAll('.pd.ov').forEach(x => x.classList.remove('ov')); };
+  document.addEventListener('touchstart', e => { const l = e.target.closest('.pgrid .plg'); if (!l || e.touches.length > 1) return; const t = e.touches[0]; sx = t.clientX; sy = t.clientY; over = null; payHold = true; l.addEventListener('touchmove', mv, {passive: false}); l.addEventListener('touchend', fin); l.addEventListener('touchcancel', fin);
+    tm = setTimeout(() => { payDrag = l.dataset.pid; ghost = l.cloneNode(true); ghost.className = 'plg pghost'; ghost.style.width = ghost.style.height = '44px'; ghost.style.left = (sx - 22) + 'px'; ghost.style.top = (sy - 22) + 'px'; document.body.appendChild(ghost); l.style.opacity = '.3'; try { navigator.vibrate && navigator.vibrate(15); } catch (x) {} }, 320); }, {passive: true});
+  const mv = e => { if (e.__pay) return; e.__pay = 1; const t = e.touches[0];  if (!payDrag) { if (tm && Math.hypot(t.clientX - sx, t.clientY - sy) > 10) { clearTimeout(tm); tm = null; } return; }
+    e.preventDefault(); ghost.style.left = (t.clientX - 22) + 'px'; ghost.style.top = (t.clientY - 22) + 'px';
+    const el = document.elementFromPoint(t.clientX, t.clientY), c = el && el.closest('.pgrid [data-pday]'); document.querySelectorAll('.pd.ov').forEach(x => x !== c && x.classList.remove('ov')); if (c) c.classList.add('ov'); over = c ? +c.dataset.pday : null; }; document.addEventListener('touchmove', mv, {passive: false});
+  const fin = e => { if (e && e.__pay) return; if (e) e.__pay = 1; payHold = false; const id = payDrag; end(); if (!id) return; payDrag = null; payJust = Date.now(); if (over) payMove(id, over); else render(); };
+  document.addEventListener('touchend', fin); document.addEventListener('touchcancel', fin); })();
+
 })();
