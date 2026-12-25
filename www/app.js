@@ -83,7 +83,9 @@ function weekMode(d = new Date()){ const m = new Date(wkKey(d)), k = `${m.getFul
   if (wd > 5 || ferie(d)) return 'x'; if (SCHOOL[k] && SCHOOL[k].includes(String(wd))) return 'ecole'; return 'travail'; }
 const ROUT = [{id: 'courses', title: 'Courses', dur: 30, at: {travail: '18:00', ecole: '17:30', x: '18:00'}, avant: 'Préparer ta liste et tes sacs', am: 15}]; // tous les jours (elle y va toujours), sans rien demander
 const PRF = Object.assign({qui: 'une personne active', travail: 'employeur, manager', ville: 'Paris', ecole: 'formation', bureau: 'entreprise'}, (window.PERSO && PERSO.profil) || {});
-function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m]).map(r => ({...r, at: r.at[m]})); }
+// Magasins : fermés le 25/12, le 1/1 et le 1/5 ; le dimanche, ouverts surtout le matin.
+const shopsClosed = d => ['12-25', '1-1', '5-1'].includes(`${d.getMonth() + 1}-${d.getDate()}`);
+function routs(d = new Date()){ const m = weekMode(d); return ROUT.filter(r => r.at[m] && !(r.id === 'courses' && shopsClosed(d))).map(r => ({...r, at: r.id === 'courses' && d.getDay() === 0 ? '10:30' : r.at[m]})); }
 function rState(id){ const r = settings.rday; return r && r.day === today() ? r[id] || null : null; }
 /* ---------- imprévu : un geste, tout est prêt ---------- */
 const IMPR = [['malade', 'annuler et me reposer', 'Je suis malade'], ['retard', 'prévenir', 'Je suis en retard'], ['transport', 'autre trajet', 'Transports bloqués'], ['fatigue', 'alléger ma journée', 'Pas la force']];
@@ -859,6 +861,15 @@ Réponds UNIQUEMENT par un tableau JSON : [{"id":"...","ctx":"pro","est":15,"imp
   catch (err) { aiMsg = errTxt(BS.claudeErr(err)); }
   aiBusy = false; render(); }
 /* anniversaires : toujours une tâche message, sans attendre Claude */
+/* Reprise après une coupure (vacances, ponts, jours off) : une tâche la veille pour se préparer. */
+function repriseTasks(){ const N = Date.now(), have = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]);
+  for (let k = 1; k <= 4; k++) { const W = new Date(N + k * 864e5); W.setHours(12, 0, 0, 0); const md = weekMode(W); if (md !== 'travail' && md !== 'ecole') continue;
+    let off = 0; for (let j = 1; j <= 20; j++) { if (weekMode(new Date(+W - j * 864e5)) === 'x') off++; else break; }
+    if (off >= 3) { const key = 'reprise:' + W.toDateString(); if (have.has(key)) return; const eve = new Date(+W - 864e5); eve.setHours(19, 30, 0, 0); const lim = new Date(W); lim.setHours(7, 30, 0, 0);
+      const jour = W.toLocaleDateString('fr-FR', {weekday: 'long'}), lieu = md === 'ecole' ? 'l’école' : 'le travail', ti = `Préparer ta reprise : ${lieu} ${jour} (sac, tenue, badge, agenda de la semaine)`, sl = placeAmont(+eve, 45, +lim);
+      const id = newId(); tasks[id] = {id, title: ti, short: 'Préparer ta reprise', ctx: md === 'ecole' ? 'perso' : 'pro', est: 45, ...(sl ? {fixe: true, slots: [{n: 'Préparer ta reprise', ...sl}]} : {}), imp: true, urg: k === 1, tete: false, status: 'todo', created: N, acc: 0, src: key, ai: 'reprise', due: +lim};
+      settings = {...settings, auto: [...have, key].slice(-300)}; LS.set('bs_settings', settings); saveTasks(); render(); }
+    return; } }
 function bdayTasks(){ if (!evs) return; const N = Date.now(), have = new Set([...(settings.auto || []), ...all().map(t => t.src).filter(Boolean)]); let add = 0;
   for (const x of evs.filter(x => +x.e > N && +x.s < N + 3 * 864e5 && /anniv|birthday|anniversaire/i.test(x.title || ''))) {
     const k = 'bday:' + x.id; if (have.has(k) || all().some(t => t.msg && t.src && t.src.startsWith('life:') && t.src.slice(5).startsWith(String(x.id)))) continue;
@@ -879,6 +890,7 @@ function placeAmont(want, min, lim){ const N = Date.now(), dur = min * MIN, from
   return null; }
 async function lifeTasks(){
   try { bdayTasks(); } catch (e) {}
+  try { repriseTasks(); } catch (e) {}
   if (!AI() || aiBusy || lifeBusy || !evs) return;
   const n = new Date(), evl = evs.filter(x => +x.e > +n && +x.s < +n + 8 * 864e5).slice(0, 40), key = 'f3|' + today() + '|' + evl.map(x => x.id).join(',');
   if (settings.lifeKey === key) return;
@@ -1173,7 +1185,7 @@ function platSeed2(){ if ((settings.platSeedV2 || 0) >= 1) return; const P = {id
   ing: ['Blanc d’œuf liquide (10 cl)', 'Tomate (1)', 'Tofu (1 pavé)', 'Concombre (1 morceau)', 'Thon au naturel (2 grosses c. à café)', 'Skyr (2 grosses c. à café)', 'Sauce sriracha (2 filets)', 'Citron', 'Poivre', 'Huile d’olive en spray (4 pschits)'],
   st: ['Coupe la tomate, le tofu et le concombre en dés.', 'Mets 4 pschits d’huile d’olive dans une petite poêle.', 'Fais cuire le blanc d’œuf avec les dés de tomate, puis sers-les à part.', 'Dans la même poêle, fais dorer les dés de tofu avec l’huile qui reste.', 'Dans un bol, mélange le tofu, le concombre et la sriracha.', 'Ajoute le thon, le skyr, un filet de citron et du poivre, puis mélange.']};
   settings = {...settings, platSeedV2: 1, plats: [P, ...(settings.plats || []).filter(x => x.id !== P.id)]}; saveSettings(); }
-function refresh(){ platSeed(); platSeed2(); if ((settings.cl || []).some(x => x.done && !sameDay(x.done))) { settings = {...settings, cl: settings.cl.filter(x => !x.done || sameDay(x.done))}; saveSettings(); } setTimeout(loadShared, 600); setTimeout(clEnrich, 5000); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
+function refresh(){ platSeed(); platSeed2(); setTimeout(() => { try { repriseTasks(); } catch (e) {} }, 1500); if ((settings.cl || []).some(x => x.done && !sameDay(x.done))) { settings = {...settings, cl: settings.cl.filter(x => !x.done || sameDay(x.done))}; saveSettings(); } setTimeout(loadShared, 600); setTimeout(clEnrich, 5000); mergeEvs(); pmTasks(); loadCal(); setTimeout(loadMail, 4000); setTimeout(loadGTasks, 2000); setTimeout(liveTrips, 2500); if (AI() && settings.rankDay !== today()) setTimeout(() => classify(true), 3000); render(); }
 setInterval(tick, 1000);
 setInterval(() => { pmTasks(); loadCal(); }, 15 * 60000);
 let liveCheck = 0; setInterval(() => { if (Math.abs(Date.now() - liveCheck) >= 60e3) { liveCheck = Date.now(); liveTrips(); } }, 1000);
