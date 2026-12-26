@@ -640,7 +640,7 @@ function setupHtml(){
   <div class="acts"><button class="btn" data-act="setupok">C’est bon</button></div></section>`; }
 function settingsHtml(){
   return `<details class="card set" ${setOpen ? 'open' : ''}><summary>Réglages</summary>
-  <div style="margin-top:12px">${stLine(notif.ok, notif.ok ? 'Notifications autorisées' : notif.ok === false ? 'Notifications refusées' : 'Notifications : sur le téléphone uniquement')}
+  <div style="margin-top:12px">${payItems().length ? '<button class="ghost" data-act="payopen" style="margin:0 0 12px">Ce qui part chaque mois</button>' : ''}${stLine(notif.ok, notif.ok ? 'Notifications autorisées' : notif.ok === false ? 'Notifications refusées' : 'Notifications : sur le téléphone uniquement')}
   ${notif.ok && notif.exact !== 'granted' ? stLine(false, 'Heure exacte non autorisée : les rappels peuvent arriver en retard.') : ''}
   ${stLine(calState === 'ok' ? true : calState === 'err' ? false : null, calState === 'ok' ? 'Agenda lu' : calState === 'err' ? 'Agenda : ' + esc(calMsg) : calState === 'loading' ? 'Lecture de l’agenda…' : 'Agenda pas encore relié')}
   ${stLine(AI() ? true : null, settings.key ? 'Claude relié (ta clé)' : BS.server ? 'Claude relié (serveur Boussole)' : 'Claude pas encore relié')}
@@ -653,7 +653,7 @@ function settingsHtml(){
   <div class="acts"><button class="btn ghost" data-act="test">Tester une notification</button>${notif.ok && notif.exact !== 'granted' ? '<button class="btn ghost" data-act="exact">Autoriser l’heure exacte</button>' : ''}<button class="btn ghost" data-act="cal">Tout relire</button><button class="btn ghost" data-act="airank">Laisser Claude tout reprioriser</button>${settings.gmail ? '<button class="btn ghost" data-act="gmailoff">Délier Gmail</button>' : '<button class="btn ghost" data-act="gmail">Relier Gmail</button>'}${settings.gtasks ? (gtState === 'need' ? '<button class="btn ghost" data-act="gtasks">Confirmer les tâches Google</button>' : '<button class="btn ghost" data-act="gtasksoff">Délier les tâches Google</button>') : '<button class="btn" data-act="gtasks">Relier mes tâches Google</button>'}</div>
   <p class="lbl" style="margin-top:16px">Ma journée</p><div class="times"><span>de</span><input type="time" id="ds" value="${esc(settings.start)}"><span>à</span><input type="time" id="de" value="${esc(settings.end)}"></div>
   <div style="margin-top:14px">${setupFields(true)}</div></details>`; }
-function render(){ if (payDrag || payHold) { clearTimeout(render.t); render.t = setTimeout(render, 1500); return; } const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.dataset.pamt || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
+function render(){ try { const po = document.querySelector('.payov .pbx'); if (po && !payDrag && !payHold && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.pamt)) po.innerHTML = payCardHtml(); } catch (e) {} if (payDrag || payHold) { clearTimeout(render.t); render.t = setTimeout(render, 1500); return; } const ae = document.activeElement; if (ae && ae.dataset && (ae.dataset.schedin || ae.dataset.pamt || ae.id === 'ics')) { clearTimeout(render.t); render.t = setTimeout(render, 2000); return; } try { planFond(); } catch (e) {}
   if (document.activeElement && document.activeElement.closest('#main input,#hero input')) { pending = true; return; }
   pending = false;
   // Garde le bloc en focus d'un rendu à l'autre, sans animation (sinon il clignote à chaque toucher).
@@ -662,7 +662,7 @@ function render(){ if (payDrag || payHold) { clearTimeout(render.t); render.t = 
   // Tuile du moment au milieu : glisser vers la droite = la routine (anneau du jour), vers la gauche = la semaine.
   const su = setupHtml(), dz = $('#duo'), dx = dz ? dz.scrollLeft : null; $('#hero').innerHTML = (su ? `<div class="wrap" style="padding-bottom:0">${su}</div>` : '') + `<div class="duo" id="duo"><div class="pane pr" id="prt">${rtnHtml()}</div><div class="pane">${renderNow()}</div><div class="pane pw">${routeHtml()}</div></div><div class="duod" id="duod"><i></i><i></i><i></i></div>`;
   { const d = $('#duo'); d.scrollLeft = dx != null ? dx : d.clientWidth + 28; duoDots(); }
-  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + clCardHtml() + payCardHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + docsHtml() + settingsHtml();
+  const P = planOn(); $('#main').innerHTML = dayFocusHtml() + clCardHtml() + infoHtml() + depHtml() + (P ? seqHtml(P) : '') + renderList() + payStripHtml() + docsHtml() + settingsHtml();
   if (pfI >= 0) { const L = pfL(), el = L.find(e => e.className.trim() === pfK) || L[pfI]; if (el) { el.classList.add('infocus'); pfCur = el; } }
   tick(); syncNotifs(); pageFocus(); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('pfnt'))); }
 
@@ -713,6 +713,7 @@ document.addEventListener('click', e => {
   if (act === 'platcl') { const x = (settings.plats || []).find(y => y.id === b.dataset.id); if (x) clAdd(x.ing.map(i => i.replace(/^[\d.,/½¼¾]+\s*(g|kg|cl|ml|l)?\s*(de |d’|d')?/i, '').replace(/^(une?|des|du|de la|quelques)\s+/i, ''))); b.textContent = 'Ajouté à ta liste de courses'; return; }
   if (act === 'platnow') { settings = {...settings, platNow: b.dataset.id}; saveSettings(); document.querySelectorAll('.pov').forEach(e => e.remove()); render(); return; }
   if (act === 'cltick') { settings = {...settings, cl: (settings.cl || []).map(x => x.id === b.dataset.id ? {...x, done: x.done ? 0 : Date.now()} : x)}; saveSettings(); render(); return; }
+  if (act === 'payopen') { payOpen(); return; }
   if (act === 'clok') { settings = {...settings, cl: (settings.cl || []).filter(x => x.id !== b.dataset.id)}; saveSettings(); render(); return; }
   if (act === 'sleepacc') { BS.sleepSetting && BS.sleepSetting(); return; }
   if (act === 'sleeponoff') { settings = {...settings, sleep: settings.sleep === false}; saveSettings(); sleepSync(); return; }
@@ -1191,6 +1192,11 @@ setInterval(() => { pmTasks(); loadCal(); }, 15 * 60000);
 let liveCheck = 0; setInterval(() => { if (Math.abs(Date.now() - liveCheck) >= 60e3) { liveCheck = Date.now(); liveTrips(); } }, 1000);
 BS.onResume(refresh);
 (async () => { await restoreIfNeeded(); render(); boot_notifs(); refresh(); backup(); })();
+function payToday(){ const n = new Date(), last = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate(); return payItems().filter(x => !x.projet && Math.min(x.d, last) === n.getDate()); }
+function payStripHtml(){ const L = payToday(); if (!L.length) return ''; const nm = L.map(x => x.n.replace(/ \(.*\)$/, ''));
+  return `<section class="card pstrip" data-act="payopen" role="button" style="--c:${L[0].hc || L[0].c}"><div class="pls">${L.map(x => payLg(x, 34)).join('')}</div><div class="pt">Aujourd’hui, ${esc(nm.length > 1 ? nm.slice(0, -1).join(', ') + ' et ' + nm[nm.length - 1] + ' partent' : nm[0] + ' part')}<small>Touche pour voir le mois</small></div><span class="ch">›</span></section>`; }
+function payOpen(){ document.querySelectorAll('.payov').forEach(e => e.remove()); document.body.insertAdjacentHTML('beforeend', `<div class="pov payov"><div class="pbx">${payCardHtml()}</div><p class="pox">Touche à côté pour refermer.</p></div>`); requestAnimationFrame(() => { const o = document.querySelector('.payov'); if (o) o.classList.add('on'); }); }
+document.addEventListener('click', e => { const o = e.target.closest('.payov'); if (!o || e.target.closest('.payc')) return; o.classList.remove('on'); setTimeout(() => o.remove(), 250); });
 // Ce qui part chaque mois : calendrier des prélèvements (liste chiffrée dans pay.js, déchiffrée avec le jeton de l'app).
 let PAYL = null, payDrag = null, paySel = null, payHold = false, payJust = 0;
 async function payInit(){ if (PAYL || !window.PAYENC || !window.PERSO || !PERSO.token || !(window.crypto && crypto.subtle)) return;
