@@ -465,3 +465,8 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .pundo{display:flex;align-items:center;justify-content:space-between;font-size:13.5px;padding:8px 12px;margin-bottom:6px;border-radius:12px;background:rgba(255,255,255,.07)}.pundo button{border:0;background:none;color:#7ee0b5;font:inherit;font-weight:600}
 .ptot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 10px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,rgba(126,224,181,.18),rgba(157,177,255,.16) 60%,rgba(255,143,177,.14));border:1px solid rgba(255,255,255,.1);cursor:pointer}
 .ptot b{font-size:15px;font-weight:600}.ptot small{display:block;font-size:12px;opacity:.65;margin-top:2px}.ptv{font-size:22px;font-weight:800;letter-spacing:-.02em;filter:blur(7px);transition:filter .25s}.ptot.on .ptv{filter:none}
+.pgrid .plg{touch-action:none}
+.pgrid .plg.pick{outline:2px solid #fff;outline-offset:2px;animation:ppk 1s ease-in-out infinite}@keyframes ppk{50%{transform:scale(1.12)}}
+.payc .phd{display:flex;align-items:center;justify-content:space-between;gap:12px}.payc .phd h2{margin:0;padding:0}
+.payc .padd{position:static!important;flex:none;width:36px!important;height:36px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:50%!important;top:auto;right:auto}
+.payc .padd svg{width:18px;height:18px;fill:none;stroke:#0d1430;stroke-width:2.4;stroke-linecap:round}
