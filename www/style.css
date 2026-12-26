@@ -450,3 +450,18 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .payov{flex-direction:column;justify-content:flex-start;overflow:auto;padding:28px 12px}.payov .pbx{width:100%;max-width:440px}.payov .payc{margin:0;opacity:1!important}.pox{font-size:12.5px;opacity:.55;text-align:center;margin:12px 0 30px}
 .lm.lpay .plg{border-radius:28%;box-shadow:0 4px 14px color-mix(in srgb,var(--c) 70%,transparent)}
 .route .road .lm .plg svg{position:static;inset:auto;width:60%;height:60%;fill:#fff;display:block}
+.payc h2{padding-right:48px}.padd{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;border:0;font:inherit;font-size:22px;font-weight:400;line-height:1;color:#0d1430;background:linear-gradient(135deg,#7ee0b5,#9db1ff);box-shadow:0 6px 18px rgba(126,224,181,.35);z-index:2}
+.pswipe{position:relative;border-radius:14px;overflow:hidden}.pswipe .pdel{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;font-size:13.5px;font-weight:600;color:#fff;background:linear-gradient(90deg,transparent,#d9485f 40%);opacity:0;transition:opacity .15s}.pswipe.sw .pdel{opacity:.6}.pswipe.arm .pdel{opacity:1}
+.pswipe .prow{position:relative;background:var(--card,#1a2246);padding:8px 2px;will-change:transform}
+.pamw{display:inline-flex;align-items:center;gap:4px;flex:none;height:34px;padding:0 12px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);transition:box-shadow .2s,background .2s}
+.pamw span{font-size:13px;opacity:.6}.pamw:not(.set) span{display:none}.pamw:focus-within{background:rgba(126,224,181,.1);border-color:#7ee0b5;box-shadow:0 0 0 3px rgba(126,224,181,.18)}.pamw:focus-within span{display:inline}
+.pamw.set{background:linear-gradient(135deg,rgba(157,177,255,.16),rgba(255,143,177,.12))}
+.prow .pam{width:80px;border:0!important;background:transparent!important;box-shadow:none!important;text-align:right;font-size:14px;font-weight:600;padding:0!important;margin:0;height:auto}.prow .pam::placeholder{font-weight:400;opacity:.55}
+.pamw.set:not(:focus-within) .pam,.pamw.set:not(:focus-within) span{filter:blur(4.5px)!important}
+.pform{margin:4px 0 10px;padding:12px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(126,224,181,.35);display:flex;flex-direction:column;gap:8px}
+.pform input{font:inherit;font-size:15px;color:inherit;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;outline:none;width:100%}.pform input:focus{border-color:#7ee0b5}
+.pfr{display:flex;gap:8px}.pfr label{flex:1;display:flex;align-items:center;gap:6px;font-size:14px;opacity:.9}.pfr input{min-width:0}
+.pfb{display:flex;gap:8px}.pfb button{flex:1;border:0;border-radius:99px;padding:10px;font:inherit;font-size:14px}.pfok{background:#7ee0b5;color:#0d1430;font-weight:600}.pfno{background:rgba(255,255,255,.08);color:inherit}
+.pundo{display:flex;align-items:center;justify-content:space-between;font-size:13.5px;padding:8px 12px;margin-bottom:6px;border-radius:12px;background:rgba(255,255,255,.07)}.pundo button{border:0;background:none;color:#7ee0b5;font:inherit;font-weight:600}
+.ptot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 10px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,rgba(126,224,181,.18),rgba(157,177,255,.16) 60%,rgba(255,143,177,.14));border:1px solid rgba(255,255,255,.1);cursor:pointer}
+.ptot b{font-size:15px;font-weight:600}.ptot small{display:block;font-size:12px;opacity:.65;margin-top:2px}.ptv{font-size:22px;font-weight:800;letter-spacing:-.02em;filter:blur(7px);transition:filter .25s}.ptot.on .ptv{filter:none}
