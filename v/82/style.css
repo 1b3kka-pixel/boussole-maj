@@ -439,3 +439,14 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .prow{display:flex;align-items:center;gap:12px;padding:7px 0}.prow .plg{border-radius:9px}.prow .pt{flex:1;font-size:15px}.prow small{display:block;font-size:12.5px;opacity:.6}
 .prow .pam{width:96px;flex:none;text-align:right;background:transparent;border:0;border-bottom:1px solid rgba(255,255,255,.18);color:inherit;font:inherit;font-size:14px;padding:4px 2px;outline:none;border-radius:0}
 .prow .pam::placeholder{color:inherit;opacity:.4;filter:none}.prow .pam:not(:focus):not(:placeholder-shown){filter:blur(5px);border-bottom-color:transparent}.prow .pam:focus{border-bottom-color:var(--acc,#7ee0b5)}
+.payc{position:relative;overflow:hidden}.payc::before{content:'';position:absolute;width:260px;height:260px;border-radius:50%;background:radial-gradient(#7ee0b540,transparent 70%);top:-90px;right:-80px;pointer-events:none}
+.payc::after{content:'';position:absolute;width:240px;height:240px;border-radius:50%;background:radial-gradient(#ff8fb140,transparent 70%);bottom:-100px;left:-70px;pointer-events:none}.payc>*{position:relative;z-index:1}
+.pmo{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:4px 0 12px;background:linear-gradient(90deg,#fff,#b9c4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pgrid{gap:6px}.pd{border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07);justify-content:center;gap:3px;font-size:12px;padding:3px}
+.pd.has{background:radial-gradient(circle at 50% 60%,var(--c) 0%,transparent 75%),rgba(255,255,255,.06);border-color:color-mix(in srgb,var(--c) 60%,transparent)}.pd.has .pn{font-size:10.5px;opacity:.85}
+.pd .plg{border-radius:28%;box-shadow:0 4px 14px color-mix(in srgb,var(--c,#000) 70%,transparent)}.pd.t{outline:0;box-shadow:0 0 0 2px #7ee0b5,0 0 18px #7ee0b588}.pd.past{opacity:1;filter:saturate(.6) brightness(.8)}.pd.sel{outline:2px solid #fff}.pd.ov{background:rgba(126,224,181,.35)}
+.pstrip{display:flex;align-items:center;gap:12px;padding:12px 16px!important;cursor:pointer;background:radial-gradient(circle at 12% 50%,color-mix(in srgb,var(--c) 45%,transparent),transparent 60%),var(--card,#1a2246)!important;border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.pstrip .pls{display:flex}.pstrip .plg{border-radius:28%;margin-right:-6px}.pstrip .pt{flex:1;font-size:15px;padding-left:6px}.pstrip small{display:block;opacity:.65;font-size:12.5px}.pstrip .ch{opacity:.5;font-size:20px}
+.payov{flex-direction:column;justify-content:flex-start;overflow:auto;padding:28px 12px}.payov .pbx{width:100%;max-width:440px}.payov .payc{margin:0;opacity:1!important}.pox{font-size:12.5px;opacity:.55;text-align:center;margin:12px 0 30px}
+.lm.lpay .plg{border-radius:28%;box-shadow:0 4px 14px color-mix(in srgb,var(--c) 70%,transparent)}
+.route .road .lm .plg svg{position:static;inset:auto;width:60%;height:60%;fill:#fff;display:block}
