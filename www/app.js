@@ -985,9 +985,11 @@ let depBusy = false;
 async function loadDep(){
   if (!settings.gmail || depBusy || !AI() || !BS.readReceipts) return;
   depBusy = true;
-  try { const list = await BS.readReceipts(), D = settings.dep || {items: []}, known = new Set([...(D.items || []).map(x => x.id), ...(D.no || [])]), nw = list.filter(m => !known.has(m.id));
+  try { if (settings.depV !== 2) { settings = {...settings, depV: 2, dep: {...(settings.dep || {items: []}), no: []}}; saveSettings(); }
+    const list = await BS.readReceipts(), D = settings.dep || {items: []}, known = new Set([...(D.items || []).map(x => x.id), ...(D.no || [])]), nw = list.filter(m => !known.has(m.id));
     if (nw.length) {
       const prompt = `Voici des mails reçus ces 2 derniers jours (JSON). Repère UNIQUEMENT les vraies dépenses déjà payées par la personne : reçu de magasin ou de restaurant, confirmation de paiement, commande payée, ticket, facture réglée, prélèvement effectué, abonnement débité.
+Une confirmation de commande Amazon (objet « Commandé : … », « Votre commande Amazon… », « Confirmation de commande ») COMPTE comme une dépense, même si le paiement est débité à l’expédition : prends le total de la commande TTC. Ne compte pas les mails Amazon d’expédition, de livraison, de retour ou de remboursement d’une commande déjà comptée.
 Ignore : publicités, promotions, paniers abandonnés, devis, facture à payer plus tard, rappels, remboursements, newsletters, expéditions sans montant, et tout mail sans montant clair.
 Mails : ${JSON.stringify(nw.map(m => ({id: m.id, de: m.from, objet: m.subject, recu_le: new Date(m.at).toLocaleString('fr-FR'), texte: m.text})))}
 Pour chaque vraie dépense : id, marchand (nom court, ex. « Monoprix »), montant (nombre en euros, total payé TTC), quoi (2 à 4 mots, ex. « courses », « billet de train »).
