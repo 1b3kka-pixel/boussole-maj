@@ -470,3 +470,7 @@ html:has(body.pfocus){scroll-snap-type:y mandatory}
 .payc .phd{display:flex;align-items:center;justify-content:space-between;gap:12px}.payc .phd h2{margin:0;padding:0}
 .payc .padd{position:static!important;flex:none;width:36px!important;height:36px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;display:inline-flex;align-items:center;justify-content:center;border-radius:50%!important;top:auto;right:auto}
 .payc .padd svg{width:18px;height:18px;fill:none;stroke:#0d1430;stroke-width:2.4;stroke-linecap:round}
+.clc .it .clq{display:inline-flex;align-items:center;flex:none;height:30px;margin-left:8px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.clc .it .clq button{width:28px;height:28px;min-width:0;min-height:0;padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;font-size:16px;line-height:1;opacity:.75;display:inline-flex;align-items:center;justify-content:center}
+.clc .it .clq b{min-width:14px;text-align:center;font-size:13.5px;font-weight:700}.clc .it .clq.on{background:linear-gradient(135deg,rgba(126,224,181,.22),rgba(157,177,255,.18));border-color:rgba(126,224,181,.45)}
+.clc .it.done .clq{opacity:.4}
